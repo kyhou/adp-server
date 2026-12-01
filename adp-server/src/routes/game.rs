@@ -19,17 +19,25 @@ pub struct DownloadQuery {
     token: Option<String>,
 }
 
-/// `GET /game/:game_coordinate` keeps current distribution and file policy separate
-/// from token, durable credential, and explicit acquisition authorization.
+/// `GET /game/:game_coordinate/:digest` serves one artifact of the current
+/// listing. It keeps current distribution and artifact policy separate from
+/// token, durable credential, and explicit acquisition authorization. Access is
+/// per coordinate: an entitled buyer may download any declared artifact.
 pub async fn download_handler(
     State(state): State<AppState>,
-    Path(game_coordinate): Path<String>,
+    Path((game_coordinate, digest)): Path<(String, String)>,
     Query(query): Query<DownloadQuery>,
     OriginalUri(uri): OriginalUri,
     method: Method,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let (developer_pubkey, d_tag) = parse_coordinate(&game_coordinate)?;
+    // ADP-01 §Canonical Hex Encoding: rejected, never normalized.
+    if !adp_core::is_canonical_sha256(&digest) {
+        return Err(ApiError::BadRequest(
+            "artifact digest must be 64 lowercase hex characters".into(),
+        ));
+    }
 
     let listing_event = match state
         .relay
@@ -60,10 +68,14 @@ pub async fn download_handler(
             "this server is not named in the listing's server tags for this game".into(),
         ));
     }
-    let file_hash = listing
-        .file_hash
-        .as_deref()
-        .ok_or_else(|| ApiError::NotFound("listing has no file_hash tag".into()))?;
+    // Only a digest the current listing declares is served, even when this
+    // server still stores bytes for a digest a later revision dropped.
+    if !listing.declares_artifact_digest(&digest) {
+        return Err(ApiError::NotFound(
+            "artifact is not declared by the current listing".into(),
+        ));
+    }
+    let file_hash = digest.as_str();
     let file_path = state
         .storage
         .file_path_for_hash(file_hash)
@@ -217,7 +229,7 @@ pub(crate) async fn verify_file_hash(file_path: &str, expected_hash: &str) -> Ap
     let computed = hex::encode(Sha256::digest(&bytes));
     if computed != expected_hash {
         return Err(ApiError::Internal(
-            "stored file's SHA-256 does not match listing file_hash".into(),
+            "stored file's SHA-256 does not match its artifact digest".into(),
         ));
     }
     Ok(())

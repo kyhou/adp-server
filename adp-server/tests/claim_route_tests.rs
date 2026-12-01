@@ -114,7 +114,8 @@ fn listing(developer: &Keys, server_url: &str, d_tag: &str, hash: &str, now: u64
         .tags(vec![
             tag(vec!["d", d_tag]),
             tag(vec!["server", server_url]),
-            tag(vec!["file_hash", hash]),
+            tag(vec!["platform", "linux-x86_64"]),
+            tag(vec!["artifact", "linux", hash, "zip", "linux-x86_64"]),
         ])
         .custom_created_at(Timestamp::from_secs(now - 30))
         .sign_with_keys(developer)

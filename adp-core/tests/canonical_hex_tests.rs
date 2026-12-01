@@ -30,15 +30,20 @@ fn listing_with(developer: &Keys, extra: Vec<Tag>) -> AdpListing {
 }
 
 #[test]
-fn listing_file_hash_must_be_lowercase() {
+fn listing_artifact_digest_must_be_lowercase() {
     let developer = Keys::generate();
-    let lower = listing_with(&developer, vec![tag(&["file_hash", &hex("ab")])]);
-    assert_eq!(lower.file_hash, Some(hex("ab")));
-    assert!(!lower.malformed_file_hash);
+    let artifact = |digest: &str| tag(&["artifact", "linux", digest, "zip", "linux-x86_64"]);
+    let lower = listing_with(&developer, vec![artifact(&hex("ab"))]);
+    assert!(lower.declares_artifact_digest(&hex("ab")));
+    assert_eq!(lower.malformed_artifacts, 0);
 
-    let upper = listing_with(&developer, vec![tag(&["file_hash", &hex("AB")])]);
-    assert_eq!(upper.file_hash, None, "uppercase must not be normalized");
-    assert!(upper.malformed_file_hash);
+    let upper = listing_with(&developer, vec![artifact(&hex("AB"))]);
+    assert!(
+        upper.artifacts.is_empty(),
+        "uppercase must not be normalized"
+    );
+    assert!(!upper.declares_artifact_digest(&hex("ab")));
+    assert_eq!(upper.malformed_artifacts, 1);
 }
 
 #[test]

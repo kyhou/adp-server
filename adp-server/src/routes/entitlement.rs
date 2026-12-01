@@ -80,12 +80,21 @@ pub async fn claim_handler(
             "this server is not named in the current listing".into(),
         ));
     }
-    let file_hash = listing
-        .file_hash
-        .as_deref()
-        .ok_or_else(|| ApiError::NotFound("listing has no file_hash".into()))?;
-    if state.storage.file_path_for_hash(file_hash).await?.is_none() {
-        return Err(ApiError::NotFound("game is not hosted locally".into()));
+    // ADP-01 §Terminology "Hosted game": every declared artifact is stored here.
+    if listing.artifact_set_defect.is_some() || listing.artifacts.is_empty() {
+        return Err(ApiError::NotFound(
+            "listing declares no valid artifact".into(),
+        ));
+    }
+    for artifact in &listing.artifacts {
+        if state
+            .storage
+            .file_path_for_hash(&artifact.digest)
+            .await?
+            .is_none()
+        {
+            return Err(ApiError::NotFound("game is not hosted locally".into()));
+        }
     }
 
     let campaign_events = match state

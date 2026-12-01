@@ -119,8 +119,13 @@ fn now() -> u64 {
         .as_secs()
 }
 
+/// Every fixture stores and declares the single artifact `sha256("game")`.
+fn game_digest() -> String {
+    hex::encode(Sha256::digest(b"game"))
+}
+
 fn auth(keys: &Keys, coordinate: &str) -> String {
-    let url = format!("http://localhost:8080/game/{coordinate}");
+    let url = format!("http://localhost:8080/game/{coordinate}/{}", game_digest());
     let event = EventBuilder::new(Kind::Custom(27235), "")
         .tags(vec![tag(vec!["u", &url]), tag(vec!["method", "GET"])])
         .custom_created_at(Timestamp::now())
@@ -137,7 +142,8 @@ fn listing(developer: &Keys, hash: &str, acquisition: Option<Vec<&str>>, zero: b
     let mut tags = vec![
         tag(vec!["d", "game-1"]),
         tag(vec!["server", "http://localhost:8080"]),
-        tag(vec!["file_hash", hash]),
+        tag(vec!["platform", "linux-x86_64"]),
+        tag(vec!["artifact", "linux", hash, "zip", "linux-x86_64"]),
         tag(vec!["price", if zero { "0" } else { "100" }, "SATS"]),
     ];
     if let Some(values) = acquisition {
@@ -299,7 +305,7 @@ async fn download(app: axum::Router, buyer: &Keys, coordinate: &str) -> StatusCo
     app.oneshot(
         Request::builder()
             .method(Method::GET)
-            .uri(format!("/game/{coordinate}"))
+            .uri(format!("/game/{coordinate}/{}", game_digest()))
             .header("authorization", auth(buyer, coordinate))
             .body(Body::empty())
             .expect("request"),
@@ -433,8 +439,8 @@ async fn download_nip98_binds_raw_target_origin_and_actual_method() {
     let developer = Keys::generate();
     let buyer = Keys::generate();
     let coordinate = format!("30402:{}:game-1", developer.public_key());
-    let raw = format!("/game/{}", coordinate.replace(':', "%3A"));
-    let decoded = format!("/game/{coordinate}");
+    let raw = format!("/game/{}/{}", coordinate.replace(':', "%3A"), game_digest());
+    let decoded = format!("/game/{coordinate}/{}", game_digest());
     let query = format!("{raw}?x=%2f&y=+&x=last/");
     let hash = hex::encode(Sha256::digest(b"game"));
     let app = app(
@@ -799,7 +805,7 @@ async fn get(app: axum::Router, uri: String, authorization: Option<String>) -> S
 }
 
 async fn anonymous(app: axum::Router, coordinate: &str) -> StatusCode {
-    get(app, format!("/game/{coordinate}"), None).await
+    get(app, format!("/game/{coordinate}/{}", game_digest()), None).await
 }
 
 struct PolicyCase {
@@ -964,14 +970,19 @@ async fn an_invalid_nip98_token_is_rejected_even_when_policy_is_public() {
     // Signed for a different URL: invalid, and never downgraded to anonymous.
     let wrong_url = auth(&Keys::generate(), "30402:other:game-1");
     assert_eq!(
-        get(app, format!("/game/{}", case.coordinate), Some(wrong_url)).await,
+        get(
+            app,
+            format!("/game/{}/{}", case.coordinate, case.hash),
+            Some(wrong_url)
+        )
+        .await,
         StatusCode::UNAUTHORIZED
     );
     let app = policy_app(&case, Some(vec!["acquisition", "public"])).await;
     assert_eq!(
         get(
             app,
-            format!("/game/{}", case.coordinate),
+            format!("/game/{}/{}", case.coordinate, case.hash),
             Some("Nostr not-base64".into())
         )
         .await,
@@ -986,7 +997,7 @@ async fn an_invalid_download_token_without_authentication_returns_401() {
     assert_eq!(
         get(
             app,
-            format!("/game/{}?token=unknown", case.coordinate),
+            format!("/game/{}/{}?token=unknown", case.coordinate, case.hash),
             None
         )
         .await,
@@ -1001,10 +1012,76 @@ async fn an_invalid_download_token_does_not_block_public_access() {
     assert_eq!(
         get(
             app,
-            format!("/game/{}?token=unknown", case.coordinate),
+            format!("/game/{}/{}?token=unknown", case.coordinate, case.hash),
             None
         )
         .await,
         StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn only_artifacts_declared_by_the_current_listing_are_served() {
+    let case = policy_case();
+    let app = policy_app(&case, Some(vec!["acquisition", "public"])).await;
+    assert_eq!(
+        get(
+            app,
+            format!("/game/{}/{}", case.coordinate, "ef".repeat(32)),
+            None
+        )
+        .await,
+        StatusCode::NOT_FOUND,
+        "a digest the listing does not declare is 404"
+    );
+    let app = policy_app(&case, Some(vec!["acquisition", "public"])).await;
+    assert_eq!(
+        get(
+            app,
+            format!("/game/{}/{}", case.coordinate, case.hash.to_uppercase()),
+            None
+        )
+        .await,
+        StatusCode::BAD_REQUEST,
+        "a non-canonical digest is rejected, never normalized"
+    );
+    let app = policy_app(&case, Some(vec!["acquisition", "public"])).await;
+    assert_eq!(
+        get(app, format!("/game/{}", case.coordinate), None).await,
+        StatusCode::NOT_FOUND,
+        "the digest-less ADP 0.3.0 route no longer exists"
+    );
+}
+
+#[tokio::test]
+async fn a_nip98_token_for_one_artifact_does_not_authorize_another() {
+    let case = policy_case();
+    let app = policy_app(&case, Some(vec!["acquisition", "public"])).await;
+    let other_artifact_url = format!(
+        "http://localhost:8080/game/{}/{}",
+        case.coordinate,
+        "ef".repeat(32)
+    );
+    let event = EventBuilder::new(Kind::Custom(27235), "")
+        .tags(vec![
+            tag(vec!["u", &other_artifact_url]),
+            tag(vec!["method", "GET"]),
+        ])
+        .custom_created_at(Timestamp::now())
+        .sign_with_keys(&Keys::generate())
+        .expect("auth");
+    let header = format!(
+        "Nostr {}",
+        base64::engine::general_purpose::STANDARD
+            .encode(serde_json::to_vec(&event).expect("serialize"))
+    );
+    assert_eq!(
+        get(
+            app,
+            format!("/game/{}/{}", case.coordinate, case.hash),
+            Some(header)
+        )
+        .await,
+        StatusCode::UNAUTHORIZED
     );
 }

@@ -18,17 +18,25 @@ pub struct UploadResponse {
     download_url: String,
 }
 
-fn required_file_hash(listing: &AdpListing) -> ApiResult<&str> {
-    if listing.malformed_file_hash {
-        // ADP-01 §Canonical Hex Encoding: rejected, never normalized.
+/// ADP-01 §POST /upload: the uploaded bytes must be one artifact the current
+/// listing declares. Each artifact is uploaded separately.
+fn require_declared_artifact(listing: &AdpListing, computed_hash: &str) -> ApiResult<()> {
+    if listing.artifact_set_defect.is_some() {
         return Err(ApiError::BadRequest(
-            "listing file_hash must be 64 lowercase hex characters".into(),
+            "listing artifact set is ambiguous (duplicate artifact ID or digest)".into(),
         ));
     }
-    listing
-        .file_hash
-        .as_deref()
-        .ok_or_else(|| ApiError::BadRequest("listing is missing required file_hash tag".into()))
+    if listing.artifacts.is_empty() {
+        return Err(ApiError::BadRequest(
+            "listing declares no valid artifact".into(),
+        ));
+    }
+    if !listing.declares_artifact_digest(computed_hash) {
+        return Err(ApiError::BadRequest(
+            "uploaded file's SHA-256 matches no artifact declared by the listing".into(),
+        ));
+    }
+    Ok(())
 }
 
 // Bound metadata separately from the advertised archive-byte limit.
@@ -427,12 +435,7 @@ pub async fn upload_handler(
         }
     }
 
-    let expected_hash = required_file_hash(&listing)?;
-    if expected_hash != computed_hash {
-        return Err(ApiError::BadRequest(
-            "uploaded file's SHA-256 does not match the listing's file_hash tag".into(),
-        ));
-    }
+    require_declared_artifact(&listing, &computed_hash)?;
 
     let file_path = format!("{}/{}", state.config.files_dir, computed_hash);
     tokio::fs::rename(&staged, &file_path)
@@ -446,7 +449,10 @@ pub async fn upload_handler(
         .await?;
 
     Ok(Json(UploadResponse {
-        download_url: format!("{}/game/{}", state.config.server_url, coordinate),
+        download_url: format!(
+            "{}/game/{}/{}",
+            state.config.server_url, coordinate, computed_hash
+        ),
         game_coordinate: coordinate,
         file_hash: computed_hash,
     }))
@@ -473,27 +479,60 @@ mod tests {
         AdpListing::from_event(event).expect("parse listing")
     }
 
+    fn artifact(id: &str, digest: &str, target: &str) -> Tag {
+        tag(vec!["artifact", id, digest, "zip", target])
+    }
+
     #[test]
-    fn required_file_hash_rejects_missing_tag() {
+    fn upload_requires_a_declared_artifact() {
         let listing = listing(vec![], 1_700_000_000);
-
-        assert!(required_file_hash(&listing).is_err());
+        let error = require_declared_artifact(&listing, &"ab".repeat(32)).expect_err("none");
+        assert!(error.to_string().contains("no valid artifact"), "{error}");
     }
 
     #[test]
-    fn required_file_hash_returns_declared_hash() {
-        let hash = "ab".repeat(32);
-        let listing = listing(vec![tag(vec!["file_hash", &hash])], 1_700_000_000);
-
-        assert_eq!(required_file_hash(&listing).expect("file hash"), hash);
+    fn each_declared_artifact_is_accepted() {
+        let windows = "ab".repeat(32);
+        let linux = "cd".repeat(32);
+        let listing = listing(
+            vec![
+                artifact("win", &windows, "windows-x86_64"),
+                artifact("linux", &linux, "linux-x86_64"),
+            ],
+            1_700_000_000,
+        );
+        require_declared_artifact(&listing, &windows).expect("windows build");
+        require_declared_artifact(&listing, &linux).expect("linux build");
+        let error = require_declared_artifact(&listing, &"ef".repeat(32)).expect_err("undeclared");
+        assert!(error.to_string().contains("matches no artifact"), "{error}");
     }
 
     #[test]
-    fn required_file_hash_rejects_a_non_canonical_hash() {
-        for hash in ["abc123".to_string(), "AB".repeat(32)] {
-            let listing = listing(vec![tag(vec!["file_hash", &hash])], 1_700_000_000);
-            let error = required_file_hash(&listing).expect_err("non-canonical file_hash");
-            assert!(error.to_string().contains("lowercase"), "{error}");
-        }
+    fn non_canonical_or_ambiguous_artifacts_are_rejected() {
+        let upper = "AB".repeat(32);
+        let listing_upper = listing(
+            vec![artifact("win", &upper, "windows-x86_64")],
+            1_700_000_000,
+        );
+        assert!(require_declared_artifact(&listing_upper, &upper).is_err());
+        assert!(require_declared_artifact(&listing_upper, &upper.to_lowercase()).is_err());
+
+        let digest = "ab".repeat(32);
+        let ambiguous = listing(
+            vec![
+                artifact("win", &digest, "windows-x86_64"),
+                artifact("win", &"cd".repeat(32), "linux-x86_64"),
+            ],
+            1_700_000_000,
+        );
+        let error = require_declared_artifact(&ambiguous, &digest).expect_err("ambiguous");
+        assert!(error.to_string().contains("ambiguous"), "{error}");
+    }
+
+    #[test]
+    fn legacy_file_hash_listing_is_not_uploadable() {
+        let digest = "ab".repeat(32);
+        let legacy = listing(vec![tag(vec!["file_hash", &digest])], 1_700_000_000);
+        assert!(require_declared_artifact(&legacy, &digest).is_err());
     }
 }

@@ -86,7 +86,10 @@ pub fn router_with_settlement_clock(
             post(settlement::confirm_refund_handler),
         )
         .route("/entitlement/claim", post(entitlement::claim_handler))
-        .route("/game/:game_coordinate", get(game::download_handler))
+        .route(
+            "/game/:game_coordinate/:digest",
+            get(game::download_handler),
+        )
         .layer(DefaultBodyLimit::max(1024 * 1024 * 1024))
         .layer(TraceLayer::new_for_http())
         .layer(axum::Extension(clock))

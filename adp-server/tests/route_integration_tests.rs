@@ -262,7 +262,8 @@ fn listing_event(
         .tags(vec![
             tag(vec!["d", "game-1"]),
             tag(vec!["server", server_url]),
-            tag(vec!["file_hash", file_hash]),
+            tag(vec!["platform", "linux-x86_64"]),
+            tag(vec!["artifact", "linux", file_hash, "zip", "linux-x86_64"]),
             tag(vec!["price", "1", "SATS"]),
             tag(vec![
                 "fulfillment_authorization",
@@ -672,7 +673,7 @@ async fn provision_confirm_download_revoke_confirm_fails() {
         .oneshot(
             Request::builder()
                 .method(Method::GET)
-                .uri(format!("/game/{coordinate}?token={token}"))
+                .uri(format!("/game/{coordinate}/{file_hash}?token={token}"))
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -721,7 +722,7 @@ async fn provision_confirm_download_revoke_confirm_fails() {
         .oneshot(
             Request::builder()
                 .method(Method::GET)
-                .uri(format!("/game/{coordinate}?token={token}"))
+                .uri(format!("/game/{coordinate}/{file_hash}?token={token}"))
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -827,7 +828,8 @@ async fn purchase_fixture() -> PurchaseFixture {
         .tags(vec![
             tag(vec!["d", "game-1"]),
             tag(vec!["server", &server_url]),
-            tag(vec!["file_hash", &file_hash]),
+            tag(vec!["platform", "linux-x86_64"]),
+            tag(vec!["artifact", "linux", &file_hash, "zip", "linux-x86_64"]),
             tag(vec!["price", "1", "SATS"]),
         ])
         .custom_created_at(Timestamp::from(1_700_000_000))
@@ -1248,7 +1250,7 @@ async fn revoke_rejects_an_uppercase_fulfillment_pubkey() {
 }
 
 #[tokio::test]
-async fn upload_rejects_a_listing_with_an_uppercase_file_hash() {
+async fn upload_rejects_a_listing_with_an_uppercase_artifact_digest() {
     let dir = tempfile::tempdir().expect("tempdir");
     let files_dir = dir.path().join("files");
     std::fs::create_dir_all(&files_dir).expect("files dir");
@@ -1311,7 +1313,9 @@ async fn upload_rejects_a_listing_with_an_uppercase_file_hash() {
     let status = response.status();
     let json = response_json(response).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
-    assert!(json.to_string().contains("lowercase"), "{json}");
+    // The uppercase artifact is individually invalid, so the listing declares
+    // no artifact at all; the digest is never normalized to lowercase.
+    assert!(json.to_string().contains("no valid artifact"), "{json}");
     let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM files")
         .fetch_one(&storage.pool())
         .await
@@ -1342,13 +1346,18 @@ async fn freshness_sensitive_routes_return_503_without_current_listing_evidence(
         .oneshot(
             Request::builder()
                 .method(Method::GET)
-                .uri(format!("/game/{}", fixture.coordinate))
+                .uri(format!("/game/{}/{}", fixture.coordinate, "ab".repeat(32)))
                 .header(
                     "authorization",
                     auth_header(
                         &buyer,
                         "GET",
-                        &format!("{}/game/{}", fixture.server_url, fixture.coordinate),
+                        &format!(
+                            "{}/game/{}/{}",
+                            fixture.server_url,
+                            fixture.coordinate,
+                            "ab".repeat(32)
+                        ),
                     ),
                 )
                 .body(Body::empty())

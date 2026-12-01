@@ -26,7 +26,7 @@ Those documents MUST NOT be treated as competing normative specifications.
 
 The canonical copy of this document is maintained in the Arcadestr repository. Copies elsewhere, including the `adp-server` reference implementation's, are byte-for-byte mirrors and are not edited independently. Conformance gaps of each implementation are tracked separately from this specification.
 
-This consolidated draft is ADP protocol version **`0.3.0`**. Servers advertise it as `supported_adp` in `kind:30403` and `adp_version` in `/.well-known/adp`. Independently versioned schemas, such as the [split-settlement profile](#experimental-split-settlement-profile-version-1) (version `1`), keep their own version numbers and do not change the ADP protocol version.
+This draft is ADP protocol version **`0.4.0`**. Version `0.4.0` replaces the single-archive `file_hash`/`package` listing form of `0.3.0` with per-platform [artifacts](#artifacts-and-launch-profiles); the two are not interoperable, and no compatibility path is defined because no listing was published under `0.3.0`. Servers advertise it as `supported_adp` in `kind:30403` and `adp_version` in `/.well-known/adp`. Independently versioned schemas, such as the [split-settlement profile](#experimental-split-settlement-profile-version-1) (version `1`), keep their own version numbers and do not change the ADP protocol version.
 
 Event kinds marked **provisional** or **experimental** in [Event kinds](#event-kinds) are not standardized allocations. Decisions taken during consolidation are recorded in [Resolved decisions](#resolved-decisions); remaining unresolved questions are listed in [Open Questions](#open-questions).
 
@@ -49,7 +49,9 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, and MAY are to be in
 | **Acquisition policy** | The current listing's ungated access policy: explicit public access or timed access. Absent policy means gated. It creates no durable credential. |
 | **Campaign** | A publisher-signed, append-only claim-and-keep policy event chain for one game coordinate. |
 | **Authorization root** | The immutable first event of a `kind:30406` lifecycle; its event ID is the anchor referenced by listings and delegated credentials. |
-| **Package** | The archive identified by a listing's `file_hash`, in the format declared by its `package` tag |
+| **Artifact** | One archive declared by a listing's `artifact` tag: its stable `artifact-id`, its SHA-256 digest, its package format, and the targets it runs on |
+| **Package** | The archive of one artifact, identified by that artifact's digest and in the format it declares |
+| **Hosted game** | A game coordinate for which a server stores every artifact the current listing declares |
 | **Installation root** | The directory into which a package is extracted on the buyer's device |
 | **Launch profile** | A publisher-signed, named statement of one way to start the game: an executable, a working directory, arguments, and a type |
 | **Relative path** | A path expressed relative to the installation root, subject to [Path rules](#path-rules) |
@@ -57,13 +59,13 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, and MAY are to be in
 
 ## Canonical Hex Encoding
 
-Every hex-encoded value controlled by this specification — `file_hash`, `fulfillment_pubkey`, authorization root and attestation event IDs, campaign and grant event IDs, payment-proof event IDs, the `payment_hash` used for [replay protection](#replay-protection), and any other field documented as `<...-hex>` or `<hex>` — MUST be **lowercase**. SHA-256 digests, event IDs, and x-only public keys are 64 lowercase hex characters.
+Every hex-encoded value controlled by this specification — artifact digests, `fulfillment_pubkey`, authorization root and attestation event IDs, campaign and grant event IDs, payment-proof event IDs, the `payment_hash` used for [replay protection](#replay-protection), and any other field documented as `<...-hex>` or `<hex>` — MUST be **lowercase**. SHA-256 digests, event IDs, and x-only public keys are 64 lowercase hex characters.
 
 This matches NIP-01, under which event IDs and public keys are already lowercase hex, and requires no change from any implementation using conventional hex encoding.
 
 **Consumers MUST reject a non-lowercase value rather than normalizing it.** Uppercase is not an alternative encoding of the same value; it is invalid input. Servers, clients, and relays MUST NOT case-fold on read, MUST NOT compare case-insensitively, and MUST NOT accept a value that differs from its canonical form.
 
-The reason is identity, not tidiness. `file_hash` keys stored artifacts and is compared byte-for-byte during upload verification, periodic re-verification, and post-download integrity checks. If two spellings of one digest are both accepted, they are two identities for one artifact: deduplication fails, one stored copy can satisfy a lookup while the other does not, and an implementation that normalizes on read interoperates inconsistently with one that does not. Rejecting is the only rule under which all participants agree on what a value *is*.
+The reason is identity, not tidiness. An artifact digest keys stored artifacts and is compared byte-for-byte during upload verification, periodic re-verification, and post-download integrity checks. If two spellings of one digest are both accepted, they are two identities for one artifact: deduplication fails, one stored copy can satisfy a lookup while the other does not, and an implementation that normalizes on read interoperates inconsistently with one that does not. Rejecting is the only rule under which all participants agree on what a value *is*.
 
 Normalization belongs at the human input boundary and nowhere else. A publishing client MAY lowercase a hash pasted or typed by a person, or carried over from a prior listing revision, before validating it. Having validated, it MUST emit the canonical form. Values arriving from another participant — a signed event, an HTTP request or response, a database — are never normalized; they are accepted as canonical or rejected.
 
@@ -100,7 +102,7 @@ Commercial policy is controlled only by the developer identity key. Fulfillment 
 
 | Action | Developer key | Authorized fulfillment key |
 |---|---:|---:|
-| Publish or update listing (including `server`, `file_hash`, package and launch metadata, acquisition policy, campaign pointers, `adp_terms`) | Yes | No |
+| Publish or update listing (including `server`, `artifact`, and launch metadata, acquisition policy, campaign pointers, `adp_terms`) | Yes | No |
 | Create campaign | Yes | No |
 | Update future campaign terms | Yes | No |
 | Cancel campaign | Yes | No |
@@ -125,12 +127,11 @@ A developer distributing a game via ADP adds the following tags to their [NIP-99
 
 | Tag | Value | Description |
 |-----|-------|--------------|
-| `server` | `<https-url>` | Declares a server authorized to distribute this listing's file. Repeatable. |
-| `file_hash` | `<sha256-hex>` | SHA-256 of the game archive, 64 lowercase hex characters — see [Canonical Hex Encoding](#canonical-hex-encoding). Servers MUST verify stored files against this hash before serving. |
+| `server` | `<https-url>` | Declares a server authorized to distribute this listing's artifacts. Repeatable. Every declared server is expected to host every artifact. |
+| `platform` | `<os>-<arch>` | A target the listing supports. Repeatable. Each declared target MUST be covered by exactly one `artifact`. See [Artifact selection](#artifact-selection) and [Platform vocabulary](#platform-vocabulary). |
+| `artifact` | `<artifact-id>`, `<sha256-hex>`, `<format>`, `<target>`... | One downloadable archive and the targets it runs on. Repeatable. The digest is 64 lowercase hex characters — see [Canonical Hex Encoding](#canonical-hex-encoding). Servers MUST verify stored files against it before serving. See [The `artifact` tag](#the-artifact-tag). |
 | `version` | `<semver-string>` | Build version. Display only; MUST NOT be used for update detection — see [Updates](#updates). |
-| `platform` | `<os>-<arch>` | Target platform. Repeatable for an archive that genuinely runs on several targets; a listing per platform is the simplest model. Required for execution; see [Eligibility](#eligibility) and [Platform vocabulary](#platform-vocabulary). |
-| `package` | `<format>` | Container format of the file identified by `file_hash`. Exactly one per listing when launch profiles are present. See [The `package` tag](#the-package-tag). |
-| `launch` | `<profile-id>`, `<executable>`, `<working-dir>`, `<arguments>`, `<type>`, `<display-name>` | One launch profile. Repeatable. See [The `launch` tag](#the-launch-tag). |
+| `launch` | `<profile-id>`, `<executable>`, `<working-dir>`, `<arguments>`, `<type>`, `<display-name>`, `<artifact-id>` | One launch profile inside one artifact. Repeatable. See [The `launch` tag](#the-launch-tag). |
 | `launch_default` | `<profile-id>`, `<target>`... | Publisher's automatic Play profile for the listed targets. Repeatable. See [The `launch_default` tag](#the-launch_default-tag). |
 | `fulfillment_authorization` | `<authorization-root-event-id>`, `<fulfillment-pubkey>`, `<relay-hint>` | Enables new operations under the referenced `kind:30406` authorization. Repeatable; relay hint optional. The authorization chain, not the listing, owns validity and capabilities. |
 | `lud16` | `<name@domain>` | The Lightning address whose LNURL-pay endpoint is authoritative for this listing's purchases. Required if the listing accepts the zap-receipt payment proof path (not required if only bolt11/preimage proof is ever used). MUST be read from this tag, never from the developer's `kind:0` profile — see [LSP Verification](#lsp-verification-lud16). |
@@ -138,11 +139,11 @@ A developer distributing a game via ADP adds the following tags to their [NIP-99
 | `campaign` | `<campaign-root-event-id>`, `<relay-hint>` | Advisory pointer to an active or upcoming campaign for this game. Repeatable; relay hint optional. See [Campaign pointers](#campaign-pointers). |
 | `adp_terms` | `<operator-pubkey>`, `<kind-1032-root-event-id>` | Developer acceptance of one exact immutable experimental commercial-terms root. Repeatable once per distinct sale-time operator. Separate from `kind:30406` operational authority. See [Experimental split-settlement profile](#experimental-split-settlement-profile-version-1). |
 
-`package`, `launch`, `launch_default`, `acquisition`, `campaign`, `fulfillment_authorization`, and `adp_terms` use multi-character names. This is intentional and consistent with NIP-01: only single-letter tag names are guaranteed relay-filterable, and none of these is ever a filter subject. They are payload, not index.
+`artifact`, `launch`, `launch_default`, `acquisition`, `campaign`, `fulfillment_authorization`, and `adp_terms` use multi-character names. This is intentional and consistent with NIP-01: only single-letter tag names are guaranteed relay-filterable, and none of these is ever a filter subject. They are payload, not index.
 
 ### Example Event
 
-A gated, priced, launchable listing with delegated fulfillment:
+A gated, priced, launchable listing with a Windows build and a Linux build, and delegated fulfillment:
 
 ```jsonc
 {
@@ -151,19 +152,27 @@ A gated, priced, launchable listing with delegated fulfillment:
   "tags": [
     ["d", "my-game-v1"],
     ["server", "https://dist.arcadestr.io"],
-    ["file_hash", "a3f5..."],
     ["version", "1.2.0"],
     ["platform", "windows-x86_64"],
-    ["package", "zip"],
-    ["launch", "default", "bin/Game.exe", "bin", "[]", "game", "Play"],
-    ["launch", "vulkan", "bin/Game.exe", "bin", "[\"--renderer\",\"vulkan\"]", "game", "Play with Vulkan"],
-    ["launch", "config", "ConfigTool.exe", ".", "[]", "config", "Configuration tool"],
+    ["platform", "linux-x86_64"],
+    ["artifact", "win", "a3f5...", "zip", "windows-x86_64"],
+    ["artifact", "linux", "9c1e...", "tar.zst", "linux-x86_64"],
+    ["launch", "default", "bin/Game.exe", "bin", "[]", "game", "Play", "win"],
+    ["launch", "vulkan", "bin/Game.exe", "bin", "[\"--renderer\",\"vulkan\"]", "game", "Play with Vulkan", "win"],
+    ["launch", "config", "ConfigTool.exe", ".", "[]", "config", "Configuration tool", "win"],
+    ["launch", "default-linux", "Game.x86_64", ".", "[]", "game", "Play", "linux"],
     ["launch_default", "default", "windows-x86_64"],
+    ["launch_default", "default-linux", "linux-x86_64"],
     ["fulfillment_authorization", "<authorization-root-1>", "a1b2...", "wss://relay.example.com"],
     ["fulfillment_authorization", "<authorization-root-2>", "c3d4..."],
     ["lud16", "studio@getalby.com"]
   ],
   "content": "...",
+  "sig": "<developer-signature>"
+}
+```
+
+A game with a single build is the same listing with one `artifact` tag.
   "sig": "<developer-signature>"
 }
 ```
@@ -197,7 +206,7 @@ A zero or missing price MUST NOT implicitly create public ADP access. Public acc
 
 Timed access is non-durable: servers MUST NOT infer access after `ends_at`, and timed access creates no credential that survives the interval.
 
-Public and active timed access permit anonymous download: a server MUST NOT require NIP-98 authentication or a download token to serve a request that the current listing's public or active timed-access policy authorizes. See [`GET /game/:game_coordinate`](#get-gamegame_coordinate).
+Public and active timed access permit anonymous download: a server MUST NOT require NIP-98 authentication or a download token to serve a request that the current listing's public or active timed-access policy authorizes. See [`GET /game/:game_coordinate/:digest`](#get-gamegame_coordinatedigest).
 
 Claim-and-keep campaigns are not defined by replaceable listing state. They use separate publisher-signed campaign events; see [Claim-and-keep campaigns](#claim-and-keep-campaigns).
 
@@ -239,23 +248,24 @@ Nothing in this section is a protocol-level restriction — any Nostr client can
 Three tiers, since they fail differently:
 
 - **Payment-address tier — required for any priced listing, independent of ADP entirely:** `lud16`. Every priced listing needs a payment address regardless of whether ADP is involved; ADP additionally requires it be resolvable and stable per [LSP Verification](#lsp-verification-lud16), so a client SHOULD treat it as mandatory at publish time rather than optional.
-- **Fulfillment tier — required only for listings that want automated install/download:** `file_hash`, `server` (≥1), and at least one applicable `fulfillment_authorization` unless the developer signs every operation directly. A listing missing these can still be a valid, purchasable listing — it simply cannot support one-click install, and a client SHOULD render it accordingly (e.g. Buy-only, no Install action), the same way an unsupported platform is already handled.
-- **Launch tier — required only for listings that want the buyer to be able to play:** `package`, at least one `platform`, at least one `launch` profile of type `game`, and `launch_default` mappings that cover every declared target exactly once. A listing carrying `file_hash` and `server` but no launch tier remains valid and purchasable; the buyer can acquire and download it, and the client SHOULD present it as downloadable-but-not-launchable rather than silently offering a Play action that cannot work. Legacy launchable listings without `launch_default` remain consumable as described in [The `launch_default` tag](#the-launch_default-tag).
+- **Fulfillment tier — required only for listings that want automated install/download:** at least one `platform`, at least one valid `artifact` whose targets together cover every declared `platform` exactly once, `server` (≥1), and at least one applicable `fulfillment_authorization` unless the developer signs every operation directly. A listing missing these can still be a valid, purchasable listing — it simply cannot support one-click install, and a client SHOULD render it accordingly (e.g. Buy-only, no Install action), the same way an unsupported platform is already handled.
+- **Launch tier — required only for listings that want the buyer to be able to play:** for every artifact, at least one `launch` profile of type `game` scoped to that artifact, and `launch_default` mappings that cover every declared target exactly once. A listing with a fulfillment tier but no launch tier remains valid and purchasable; the buyer can acquire and download the artifact for their target, and the client SHOULD present it as downloadable-but-not-launchable rather than silently offering a Play action that cannot work.
 
 A publishing client enforcing the fulfillment tier SHOULD, before allowing submit:
 
-1. Compute `file_hash` client-side from the selected build file rather than accepting it as freeform text — a hand-typed hash is a guaranteed source of publish/upload mismatches.
-   Where a hash is nonetheless carried over from a prior revision or supplied by a person, lowercase it at capture and then validate it strictly; a listing published with a non-canonical hash will be rejected by both the upload path and the buyer's verification, having appeared valid at publish time.
+1. Compute every artifact digest client-side from the selected build file rather than accepting it as freeform text — a hand-typed hash is a guaranteed source of publish/upload mismatches.
+   Where a digest is nonetheless carried over from a prior revision or supplied by a person, lowercase it at capture and then validate it strictly; a listing published with a non-canonical digest will be rejected by both the upload path and the buyer's verification, having appeared valid at publish time.
 2. For direct developer signing, no fulfillment authorization is required. For delegated operation, the client calls `POST /provision`, verifies the matching operator-signed `kind:30404`, creates or reuses a coordinate-scoped `kind:30406` authorization root with explicit capabilities, publishes it, and adds the corresponding `fulfillment_authorization` listing tag.
-3. For each declared `server` URL, fetch `GET <server>/.well-known/adp` live as a basic reachability check. This confirms the URL is live and *a* server, but is not a substitute for step 2 — a server's single announced identity pubkey has no fixed relationship to any individual developer's delegated fulfillment key once an operator serves more than one developer. Clients SHOULD also check every intended server's advertised upload capacity; see [Upload capacity discovery](#upload-capacity-discovery).
+3. For each declared `server` URL, fetch `GET <server>/.well-known/adp` live as a basic reachability check, and require an advertised `adp_version` of `0.4.0` or later. This confirms the URL is live and *a* server, but is not a substitute for step 2 — a server's single announced identity pubkey has no fixed relationship to any individual developer's delegated fulfillment key once an operator serves more than one developer. Clients SHOULD also check every intended server's advertised upload capacity against every artifact's size; see [Upload capacity discovery](#upload-capacity-discovery).
+4. Upload every artifact to every declared server after publishing the listing, and report the listing as fully distributed only when every artifact is hosted on every server.
 
 A publishing client enforcing the launch tier SHOULD, before allowing submit:
 
-1. Read the archive index and present the file listing. Executable candidates MAY be ranked — `.exe` on Windows targets, executable ELF files on Linux targets, known engine output layouts — but the client MUST NOT select one silently. The publisher selects; the client suggests.
-2. Validate every profile path against [Path rules](#path-rules) and against the archive index, so a nonexistent path is caught before publication rather than after a buyer's download.
-3. Report archive contents that will fail on a platform the listing declares: reserved device names, case-collisions, trailing dots or spaces, backslashes in entry names, symlinks. These originate in the publisher's build and are cheap to fix there and expensive to fix after distribution.
-4. Warn when an edit removes a `profile-id` that a previous revision published, since installed clients may have it pinned. A client MUST NOT warn merely because a profile's executable path changed between revisions; per [the `launch` tag](#the-launch-tag), that is ordinary build reorganization.
-5. Present every game profile as a candidate for Automatic Play, require every canonical target to be assigned exactly once, and show the exact target-to-profile mappings the resulting `launch_default` tags will encode. When only one canonical target exists, selecting an Automatic Play profile MAY assign that target immediately.
+1. Read each artifact's archive index and present the file listing. Executable candidates MAY be ranked for the artifact's targets — `.exe` on Windows targets, executable ELF files on Linux targets, known engine output layouts — but the client MUST NOT select one silently. The publisher selects; the client suggests.
+2. Validate every profile path against [Path rules](#path-rules) and against the index of the profile's own artifact, so a nonexistent path is caught before publication rather than after a buyer's download.
+3. Report archive contents that will fail on a target the artifact declares: reserved device names, case-collisions, trailing dots or spaces, backslashes in entry names, symlinks. These originate in the publisher's build and are cheap to fix there and expensive to fix after distribution.
+4. Warn when an edit removes a `profile-id` or an `artifact-id` that a previous revision published, since installed clients may have it pinned. A client MUST NOT warn merely because a profile's executable path or an artifact's digest changed between revisions; that is an ordinary rebuild.
+5. For every target, present the game profiles of the artifact covering that target as candidates for Automatic Play, require every canonical target to be assigned exactly once, and show the exact target-to-profile mappings the resulting `launch_default` tags will encode. When only one game profile can serve a target, the client MAY assign it immediately.
 
 Independently of tier enforcement, publishing clients MUST assert the launch-metadata invariants in [Malformed tag sets](#malformed-tag-sets) before signing.
 
@@ -263,21 +273,38 @@ An embedded manifest inside the archive MAY be read as a source of publisher-fac
 
 A listing published through a different tool, without these fields, is not invalid — it is simply outside what this client's automated fulfillment or execution can act on. Sellers who wish to use a different publishing interface and still support ADP fulfillment need to supply these fields by whatever means that interface offers (manual tag entry, a companion tool, etc.); this spec does not mandate any particular publishing UI.
 
-## Package Metadata and Launch Profiles
+## Artifacts and Launch Profiles
 
-A verified archive is otherwise an opaque blob: nothing would state which file inside it is the game, what working directory it expects, or what arguments it takes. ADP therefore defines developer-signed launch metadata in the listing. No ADP server is privileged, servers are interchangeable, and an installed game must remain launchable when every server that ever carried it is gone; launch configuration is therefore developer-signed Nostr metadata, cached and served by nothing that has authority over it.
+A verified archive is otherwise an opaque blob: nothing would state which platform it is for, which file inside it is the game, what working directory it expects, or what arguments it takes. ADP therefore defines developer-signed artifact and launch metadata in the listing. No ADP server is privileged, servers are interchangeable, and an installed game must remain launchable when every server that ever carried it is gone; launch configuration is therefore developer-signed Nostr metadata, cached and served by nothing that has authority over it.
 
-This version covers the one-listing-to-one-archive model. It does **not** define multiple artifacts per listing, immutable release manifests, or release channels; those are deferred to a future revision (see [Forward compatibility](#forward-compatibility)).
+One listing carries one or more artifacts. Each artifact is a separate archive for one or more targets, so a game can ship a Windows build and a Linux build under one coordinate, one price, and one set of credentials. This version does **not** define immutable release manifests or release channels; see [Forward compatibility](#forward-compatibility).
 
-Package and launch requirements bind clients. Servers continue to store and serve one file per coordinate, verified against `file_hash`, and do not interpret `package`, `launch`, or `launch_default`.
+Artifact selection, package formats, and launch requirements bind clients. Servers store and serve each artifact by digest, verified against the digests the current listing declares, and do not interpret formats, targets, `launch`, or `launch_default`.
 
-### The `package` tag
+### The `artifact` tag
 
-| Tag | Value | Description |
-|-----|-------|-------------|
-| `package` | `<format>` | Declares the container format of the file identified by `file_hash`. Exactly one per listing when launch profiles are present. |
+Repeatable. Each occurrence declares one downloadable archive.
 
-Defined values:
+```
+["artifact", "<artifact-id>", "<sha256-hex>", "<format>", "<target>", "<target>", ...]
+```
+
+| Position | Element | Rules |
+|---:|---|---|
+| 1 | `artifact-id` | Stable publisher-assigned identifier. `[a-z0-9][a-z0-9_-]{0,63}`. MUST be unique within the listing. MUST NOT be reassigned to a build for different targets in a later listing revision. |
+| 2 | `sha256-hex` | SHA-256 of the archive, 64 lowercase hex characters — see [Canonical Hex Encoding](#canonical-hex-encoding). |
+| 3 | `format` | Container format of the archive; see [Package formats](#package-formats). |
+| 4… | `target` | One or more `<os>-<arch>` targets this archive runs on; see [Platform vocabulary](#platform-vocabulary). |
+
+`artifact-id` identifies a **semantic build slot**, not a file. Rebuilding the Windows build changes its digest and keeps its `artifact-id`. Launch profiles reference artifacts by `artifact-id`, so a rebuild does not require rewriting profiles, and installations pin the `artifact-id` they installed.
+
+An individual `artifact` tag is invalid when an element is missing, `artifact-id` does not match its grammar, the digest is not canonical, or no target is present. An invalid artifact MUST be ignored for selection, download, and upload verification. An artifact with an unrecognized `format` is **not** invalid: it is selected normally, and the client reports an unsupported-package state for it.
+
+A listing MUST be treated as having no fulfillment tier — neither downloadable nor launchable through ADP — when two `artifact` tags carry the same syntactically valid `artifact-id`, or two valid artifacts carry the same digest. As with launch profiles, ambiguity is not resolved by tag order.
+
+#### Package formats
+
+Defined `format` values:
 
 | Value | Format |
 |---|---|
@@ -289,93 +316,26 @@ Defined values:
 
 Every defined format is an archive. A bare executable is not a package in this version: it would require a parallel install path with no extraction, no internal paths, and undefined profile semantics, for a case that occurs almost exclusively with single-binary Linux builds. Such a build is publishable by placing the executable in an archive. A `raw` format may be added later without breaking any listing published under this version.
 
-Clients MUST NOT infer format by content sniffing when a `package` tag is present. Clients MUST refuse to extract a package whose declared format they do not implement, and MUST report this as an unsupported-package state rather than attempting a fallback.
+Clients MUST NOT infer format by content sniffing. Clients MUST refuse to extract a package whose declared format they do not implement, and MUST report this as an unsupported-package state rather than attempting a fallback.
 
-A listing with no `package` tag and no `launch` tags is downloadable and verifiable, but the client offers no execution. A listing without a `package` tag offers no execution in this version; see [Open Questions](#open-questions) on legacy package detection.
+### Artifact selection
 
-### The `launch` tag
+A client selects the artifact for its host as follows:
 
-Repeatable. Each occurrence defines one launch profile.
+1. Normalize the host to one canonical `<os>-<arch>` target.
+2. If no `platform` tag declares that target, the listing is unsupported on this device.
+3. Collect the valid `artifact` tags whose normalized targets include the host target.
+4. Exactly one such artifact is the selected artifact. None means the listing is unsupported on this device. More than one is ambiguous: the client MUST NOT download, install, or launch for this target, and SHOULD report the listing as misconfigured.
 
-```
-["launch", "<profile-id>", "<executable>", "<working-dir>", "<arguments>", "<type>", "<display-name>"]
-```
+Only the selected artifact is downloaded, verified, installed, and launched. Defects that concern only another target's artifact do not affect selection for this target.
 
-All six profile elements are REQUIRED and positional (seven tag elements including the `launch` name). Elements beyond the seventh MUST be ignored by current implementations and MUST NOT be treated as an error; this reserves room for additive extension.
+Publishing clients MUST ensure that every declared `platform` target is covered by exactly one valid artifact, that every artifact target is declared by a `platform` tag, and that no two artifacts share a target. `platform` tags remain the listing-level index of supported targets that marketplaces filter on; artifacts make that index executable.
 
-| Position | Element | Rules |
-|---:|---|---|
-| 1 | `profile-id` | Stable publisher-assigned identifier. `[a-z0-9][a-z0-9_-]{0,63}`. MUST be unique within the listing. MUST NOT be reassigned to a different profile in a later listing revision. |
-| 2 | `executable` | Relative path to the file to execute. Subject to [Path rules](#path-rules). MUST NOT be empty. |
-| 3 | `working-dir` | Relative path to the process working directory. Subject to [Path rules](#path-rules). `.` denotes the installation root. |
-| 4 | `arguments` | A JSON array of strings. `[]` when there are no arguments. Subject to [Argument rules](#argument-rules). |
-| 5 | `type` | One of `game`, `config`, `server`, `editor`, `tool`. Unrecognized values MUST be treated as `tool`. |
-| 6 | `display-name` | Human-readable label, 1–64 characters, no control characters. |
-
-See [Example Event](#example-event).
-
-#### Malformed tag sets
-
-Malformed metadata is handled at two levels.
-
-A listing MUST be treated as having no launch tier — downloadable but not launchable — when it carries more than one `package` tag, or when two `launch` tags contain the same syntactically valid `profile-id`. The duplicate rule applies even when one of those tags is invalid for some other reason: once two tags claim the same valid identifier, their intended relationship is ambiguous and the client MUST NOT resolve that ambiguity by tag order.
-
-First-occurrence-wins is explicitly rejected for both cases. It would make which executable runs depend on tag ordering within a signed event, and it would let a partially-correct edit silently repoint an identifier that installed clients already hold. Failing the launch tier is visible; resolving by position is not.
-
-An individual `launch` tag is invalid when a required positional element is missing, `profile-id` does not match its grammar, `executable` or `working-dir` violates [Path rules](#path-rules), `arguments` is not a JSON array of strings or violates [Argument rules](#argument-rules), or `display-name` violates its length or control-character rule. An invalid individual profile MUST be ignored for execution and MUST NOT make an otherwise unambiguous launch tier fail. Unrecognized `type` values are not malformed; they are treated as `tool` as specified above.
-
-Clients SHOULD surface discarded profiles and the reason each profile was discarded rather than silently omitting them. Publishing clients SHOULD present this before signing; consuming clients SHOULD make it available when inspecting a listing or diagnosing why an expected launch option is absent.
-
-After invalid individual profiles are discarded, a listing with no valid profile of type `game` MUST NOT be offered for execution. It remains downloadable.
-
-This case is reachable in practice. `kind:30402` is replaceable, so an editing client rebuilds the entire tag set on every revision; a client that carries unmanaged tags forward without filtering the `launch` family will emit the previous revision's profiles alongside the new ones. Publishing clients MUST assert, before signing, that exactly one `package` tag, no duplicate syntactically-valid `profile-id`, and no invalid `launch` tag are present.
-
-#### Profile identity
-
-`profile-id` identifies a **semantic launch option**, not an executable path. It answers "which way of starting this game is this," and its meaning must remain constant across listing revisions.
-
-Changing which file a profile points at is therefore ordinary. A build reorganization moving `Game.exe` to `bin/Game.exe` keeps `profile-id` `default`: the option is still "play the game," and only its implementation moved. Repurposing `default` from the main game to a dedicated server is reassignment and is prohibited — the correct action is a new `profile-id`.
-
-This matters because a local installation pins the `profile-id` the buyer selected, and re-pins it after an update. Stable semantics mean the buyer's choice survives; unstable semantics mean it silently becomes a different program.
-
-### The `launch_default` tag
-
-A launchable listing SHOULD identify the publisher's automatic Play action for every declared target. The tag is repeatable and target-scoped:
-
-```json
-["launch_default", "<profile-id>", "<target>", "<target>", ...]
-```
-
-For example:
-
-```json
-["launch_default", "windows", "windows-x86_64"],
-["launch_default", "native-unix", "linux-x86_64", "macos-aarch64"]
-```
-
-Each referenced profile MUST exist in the same listing and MUST have type `game`. Each target MUST be a canonical full `<os>-<arch>` value declared by a `platform` tag. A profile MAY cover several targets, but every declared target MUST be covered by exactly one `launch_default` tag and a profile MUST appear in at most one such tag. Publishing clients MUST reject uncovered targets, overlapping assignments, undeclared targets, empty target lists, and mixed global and scoped forms.
-
-The two-element form remains the legacy global form:
-
-```json
-["launch_default", "<profile-id>"]
-```
-
-Consumers MUST interpret it as applying to every declared target. Publishing clients MAY emit it only when the listing declares exactly one canonical target; multi-target publications MUST use explicit scoped targets.
-
-Listings published without the tag remain valid. A consumer resolves only claims for its complete normalized OS and architecture. Exactly one valid matching claim selects the publisher default. Ambiguous, malformed, dangling, or non-game claims for that target remove the publisher preference without invalidating the launch tier; defects that concern only another target do not suppress a valid local claim. Unknown future targets are ignored. Mixing legacy-global and scoped claims is ambiguous and removes the publisher preference for every target. The fallback remains the first available `game` profile in signed tag order.
-
-The publisher preference is not a buyer preference. A client MAY let the buyer save another default locally. A valid, available buyer preference takes precedence; clearing it restores the publisher preference. If either preference is missing or unavailable, the client MUST NOT execute a tool or unavailable profile as a fallback.
-
-### Eligibility
-
-In this version, a listing's `platform` tags govern whether the client offers execution at all. Launch profiles carry no eligibility of their own: every profile in a listing is eligible on every platform that listing declares. A target on `launch_default` chooses the automatic Play preference for that target; it does not prohibit manually selecting that profile elsewhere.
-
-This follows from the one-archive-per-listing model. Per-profile eligibility becomes meaningful only when one listing carries artifacts for several platforms, which this version does not permit.
+A listing that declares no `platform` tag makes no claim about where it runs, and offers neither download nor execution through ADP. The permissive reading has a concrete failure mode: a Windows executable offered on a Linux host. A publisher whose archive genuinely runs on several targets lists each of them on that one artifact.
 
 #### Platform vocabulary
 
-A `platform` tag value is `<os>-<arch>`, split on the first hyphen. Neither defined component contains a hyphen.
+A target value is `<os>-<arch>`, split on the first hyphen. Neither defined component contains a hyphen. The same vocabulary applies to `platform` tags, `artifact` targets, and `launch_default` targets.
 
 | Component | Canonical values |
 |---|---|
@@ -395,11 +355,84 @@ Publishing clients MUST emit canonical values. Consuming clients MUST normalize 
 
 Comparison is case-insensitive after normalization.
 
-A `platform` value that does not normalize to a defined pair MUST be treated as not matching the host, and MUST NOT be treated as a parse error or as matching everything. A listing declaring only unrecognized platforms is surfaced as unsupported on this device — the same state as a genuine platform mismatch. A listing declaring only unrecognized platform values has a complete launch tier and is launchable nowhere. This is what allows a target this version does not define to be published now and become launchable later without any listing change.
+A target value that does not normalize to a defined pair MUST be treated as not matching the host, and MUST NOT be treated as a parse error or as matching everything. A listing declaring only unrecognized targets is surfaced as unsupported on this device — the same state as a genuine platform mismatch. This is what allows a target this version does not define to be published now and become selectable later without any listing change.
 
-A listing that declares no `platform` tag makes no claim about where it runs. Such a listing MUST NOT be offered for execution: a client MUST treat it as having no launch tier, regardless of whether `package` and `launch` tags are present.
+### The `launch` tag
 
-This differs from how a `platform`-less listing behaves for download, which is unrestricted. The asymmetry is deliberate. The permissive reading has a concrete failure mode for execution: a Windows executable offered on a Linux host. A publisher whose archive genuinely runs on several targets declares each of them.
+Repeatable. Each occurrence defines one launch profile inside one artifact.
+
+```
+["launch", "<profile-id>", "<executable>", "<working-dir>", "<arguments>", "<type>", "<display-name>", "<artifact-id>"]
+```
+
+All seven profile elements are REQUIRED and positional (eight tag elements including the `launch` name). Elements beyond the eighth MUST be ignored by current implementations and MUST NOT be treated as an error; this reserves room for additive extension.
+
+| Position | Element | Rules |
+|---:|---|---|
+| 1 | `profile-id` | Stable publisher-assigned identifier. `[a-z0-9][a-z0-9_-]{0,63}`. MUST be unique within the listing, across all artifacts. MUST NOT be reassigned to a different profile in a later listing revision. |
+| 2 | `executable` | Relative path, inside the profile's artifact, to the file to execute. Subject to [Path rules](#path-rules). MUST NOT be empty. |
+| 3 | `working-dir` | Relative path to the process working directory. Subject to [Path rules](#path-rules). `.` denotes the installation root. |
+| 4 | `arguments` | A JSON array of strings. `[]` when there are no arguments. Subject to [Argument rules](#argument-rules). |
+| 5 | `type` | One of `game`, `config`, `server`, `editor`, `tool`. Unrecognized values MUST be treated as `tool`. |
+| 6 | `display-name` | Human-readable label, 1–64 characters, no control characters. |
+| 7 | `artifact-id` | The `artifact-id` of the artifact containing `executable`. |
+
+A profile belongs to exactly one artifact. A tool shipped in several builds is declared once per artifact, with a distinct `profile-id` each time.
+
+See [Example Event](#example-event).
+
+#### Profile eligibility
+
+A profile is eligible only where its artifact is selected. A client MUST offer only the profiles whose `artifact-id` equals the selected artifact's `artifact-id`, and MUST NOT offer, pin, or execute a profile belonging to another artifact.
+
+#### Malformed tag sets
+
+Malformed metadata is handled at two levels.
+
+A listing MUST be treated as having no launch tier — downloadable but not launchable — when two `launch` tags contain the same syntactically valid `profile-id`. The duplicate rule applies even when one of those tags is invalid for some other reason, and even when the two tags name different artifacts: once two tags claim the same valid identifier, their intended relationship is ambiguous and the client MUST NOT resolve that ambiguity by tag order.
+
+First-occurrence-wins is explicitly rejected. It would make which executable runs depend on tag ordering within a signed event, and it would let a partially-correct edit silently repoint an identifier that installed clients already hold. Failing the launch tier is visible; resolving by position is not.
+
+An individual `launch` tag is invalid when a required positional element is missing, `profile-id` does not match its grammar, `executable` or `working-dir` violates [Path rules](#path-rules), `arguments` is not a JSON array of strings or violates [Argument rules](#argument-rules), `display-name` violates its length or control-character rule, or `artifact-id` does not name a valid artifact of the listing. An invalid individual profile MUST be ignored for execution and MUST NOT make an otherwise unambiguous launch tier fail. Unrecognized `type` values are not malformed; they are treated as `tool` as specified above.
+
+Clients SHOULD surface discarded profiles and the reason each profile was discarded rather than silently omitting them. Publishing clients SHOULD present this before signing; consuming clients SHOULD make it available when inspecting a listing or diagnosing why an expected launch option is absent.
+
+After invalid individual profiles are discarded, a selected artifact with no valid profile of type `game` MUST NOT be offered for execution on this target. It remains downloadable.
+
+This case is reachable in practice. `kind:30402` is replaceable, so an editing client rebuilds the entire tag set on every revision; a client that carries unmanaged tags forward without filtering the `artifact` and `launch` families will emit the previous revision's entries alongside the new ones. Publishing clients MUST assert, before signing, that no duplicate syntactically valid `artifact-id`, `profile-id`, or digest is present, that no invalid `artifact` or `launch` tag is present, that every profile names an artifact of the listing, and that artifact targets cover the declared `platform` targets exactly once.
+
+#### Profile identity
+
+`profile-id` identifies a **semantic launch option**, not an executable path. It answers "which way of starting this game is this," and its meaning must remain constant across listing revisions.
+
+Changing which file a profile points at is therefore ordinary. A build reorganization moving `Game.exe` to `bin/Game.exe` keeps `profile-id` `default`: the option is still "play the game," and only its implementation moved. Repurposing `default` from the main game to a dedicated server is reassignment and is prohibited — the correct action is a new `profile-id`. Moving a profile to a different artifact is likewise reassignment.
+
+This matters because a local installation pins the `profile-id` the buyer selected, and re-pins it after an update. Stable semantics mean the buyer's choice survives; unstable semantics mean it silently becomes a different program.
+
+### The `launch_default` tag
+
+A launchable listing SHOULD identify the publisher's automatic Play action for every declared target. The tag is repeatable and target-scoped:
+
+```json
+["launch_default", "<profile-id>", "<target>", "<target>", ...]
+```
+
+For example:
+
+```json
+["launch_default", "windows", "windows-x86_64"],
+["launch_default", "native-unix", "linux-x86_64", "linux-aarch64"]
+```
+
+Each referenced profile MUST exist in the same listing and MUST have type `game`. Each target MUST be a canonical full `<os>-<arch>` value declared by a `platform` tag, and MUST be covered by the referenced profile's artifact. A profile MAY cover several targets, but every declared target MUST be covered by exactly one `launch_default` tag and a profile MUST appear in at most one such tag. Publishing clients MUST reject uncovered targets, overlapping assignments, undeclared targets, targets outside the profile's artifact, and empty target lists.
+
+A `launch_default` tag with no target is malformed.
+
+A consumer resolves only claims for its complete normalized OS and architecture. Exactly one valid matching claim selects the publisher default. Ambiguous, malformed, dangling, or non-game claims for that target, and claims naming a profile outside the selected artifact, remove the publisher preference without invalidating the launch tier; defects that concern only another target do not suppress a valid local claim. Unknown future targets are ignored. Without a valid claim, the fallback is the first available `game` profile of the selected artifact in signed tag order.
+
+The publisher preference is not a buyer preference. A client MAY let the buyer save another default locally. A valid, available buyer preference takes precedence; clearing it restores the publisher preference. If either preference is missing or unavailable, the client MUST NOT execute a tool or unavailable profile as a fallback.
+
+A target on `launch_default` chooses the automatic Play preference for that target; it does not prohibit manually selecting another eligible profile of the same artifact.
 
 ## Server Discovery
 
@@ -427,7 +460,7 @@ A server implementing the [Experimental split-settlement profile](#experimental-
     ["d", "arcadestr-dist"],
     ["name", "Arcadestr Official Distribution"],
     ["url", "https://dist.arcadestr.io"],
-    ["supported_adp", "0.3.0"],
+    ["supported_adp", "0.4.0"],
     ["contact", "ops@arcadestr.io"]
   ],
   "content": "",
@@ -670,7 +703,7 @@ Public or timed access and download tokens are not durable ownership. Clients MU
 
 This rule applies equally to NIP-102 receipts and Entitlement Grants.
 
-Unless a future listing or credential explicitly declares a narrower scope, a valid ownership credential for a game coordinate authorizes access to the current build published under that coordinate, including later versions.
+Unless a future listing or credential explicitly declares a narrower scope, a valid ownership credential for a game coordinate authorizes access to the current build published under that coordinate, including every artifact of it and later versions.
 
 A developer requiring separately purchased major versions SHOULD publish them under distinct `d` tags and therefore distinct game coordinates.
 
@@ -737,7 +770,7 @@ Confirming a `kind:9735` zap receipt's signature and its `p`/`a` tag references 
 3. Fetch the endpoint and extract its declared `nostrPubkey`, per [NIP-57](https://github.com/nostr-protocol/nips/blob/master/57.md)'s zap metadata requirements.
 4. Require `zap_receipt.pubkey == nostrPubkey`.
 
-This resolution **MUST** use the `lud16` tag on the listing event itself — **never** a fallback to the developer's `kind:0` profile metadata. A listing's `lud16` is the single, self-contained source of payment-routing authority for that listing, consistent with how `file_hash`, `server`, and `fulfillment_authorization` are already scoped to the listing rather than to a separately mutable profile event. A developer who changes their profile `lud16` does not thereby change which LSP is authoritative for an already-published listing; they must republish the listing to change it.
+This resolution **MUST** use the `lud16` tag on the listing event itself — **never** a fallback to the developer's `kind:0` profile metadata. A listing's `lud16` is the single, self-contained source of payment-routing authority for that listing, consistent with how `artifact`, `server`, and `fulfillment_authorization` are already scoped to the listing rather than to a separately mutable profile event. A developer who changes their profile `lud16` does not thereby change which LSP is authoritative for an already-published listing; they must republish the listing to change it.
 
 If a listing has no `lud16` tag, the zap-receipt payment path MUST NOT be accepted for it — this is a hard failure (`402`), not a silent skip of the LSP check. The bolt11/preimage self-contained proof path has no LSP-trust dependency and remains available regardless.
 
@@ -1073,7 +1106,7 @@ All endpoints requiring authentication use `Authorization: Nostr <base64-nip98-e
 | `POST` | `/upload` | NIP-98 (developer or fulfillment key with `upload_build`) | Upload a build |
 | `POST` | `/purchase/confirm` | NIP-98 (buyer) | Exchange payment proof for a receipt and download token |
 | `POST` | `/entitlement/claim` | NIP-98 (buyer) | Claim a campaign for a grant and download token |
-| `GET` | `/game/:game_coordinate` | NIP-98, download token, or none under public/active timed policy | Download the archive |
+| `GET` | `/game/:game_coordinate/:digest` | NIP-98, download token, or none under public/active timed policy | Download one artifact of the listing |
 
 The HTTP endpoints of the [split-settlement profile](#experimental-split-settlement-profile-version-1) are not part of this specification.
 
@@ -1084,7 +1117,7 @@ Every ADP endpoint uses the following status codes with the meanings given. A se
 | Status | Meaning |
 |---|---|
 | `400 Bad Request` | Malformed request, body, coordinate, event, or chain; invalid transition or anchor; a non-canonical hex value; coordinate mismatch. |
-| `401 Unauthorized` | NIP-98 token missing where required, invalid, expired, or not matching the exact URL and method. At `GET /game/:game_coordinate`, also: no valid authentication was presented and the current policy grants no anonymous access. |
+| `401 Unauthorized` | NIP-98 token missing where required, invalid, expired, or not matching the exact URL and method. At `GET /game/:game_coordinate/:digest`, also: no valid authentication was presented and the current policy grants no anonymous access. |
 | `402 Payment Required` | Payment verification failed. |
 | `403 Forbidden` | The authenticated party is not authorized: the uploader lacks authority, the developer does not own the named key, no access basis authorizes a download, or the campaign is not claimable (not started, ended, or cancelled). |
 | `404 Not Found` | The listing, campaign root, hosted game, or hosted file is **confirmed absent** — under the server's relay-evidence policy for relay data, or by local records for hosted files. |
@@ -1094,7 +1127,7 @@ Every ADP endpoint uses the following status codes with the meanings given. A se
 | `500 Internal Server Error` | The server holds no key currently authorized for the requested signing operation, signing or persistence failed, a stored file failed integrity re-verification, or another internal invariant failed. |
 | `503 Service Unavailable` | Required relay evidence is unavailable or insufficient — including an unsatisfied freshness policy, an incomplete required chain, or an inconclusive absence — or relay publication of a required event failed. See [Indeterminate results](#indeterminate-results). |
 
-Successful responses use `200`; `GET /game/:game_coordinate` additionally uses `304 Not Modified`. Each endpoint below lists the codes it can return. This version does not define an error response body schema; the status code is normative.
+Successful responses use `200`; `GET /game/:game_coordinate/:digest` additionally uses `304 Not Modified`. Each endpoint below lists the codes it can return. This version does not define an error response body schema; the status code is normative.
 
 ### NIP-98 `u` tag comparison
 
@@ -1111,7 +1144,7 @@ Scheme and authority come from configuration rather than from the request becaus
 
 The origin is part of the comparison, not omitted. A `u` tag binding only a path would let an authorization signed for one server be replayed against another serving the same coordinate, within its validity window — a live risk in this protocol precisely because servers are interchangeable and multiple servers deliberately serve the same content.
 
-A token is valid only for the exact URL and method it signs; a token for `/purchase/confirm` MUST NOT be accepted for `/game/:game_coordinate` or any other endpoint.
+A token is valid only for the exact URL and method it signs; a token for `/purchase/confirm` MUST NOT be accepted for `/game/:game_coordinate/:digest` or any other endpoint.
 
 ### `GET /.well-known/adp`
 
@@ -1120,7 +1153,7 @@ Public. No auth required.
 **Response `200`:**
 ```json
 {
-  "adp_version": "0.3.0",
+  "adp_version": "0.4.0",
   "pubkey": "<server-pubkey>",
   "name": "Arcadestr Official Distribution",
   "url": "https://dist.arcadestr.io"
@@ -1225,38 +1258,40 @@ Discovery is advisory: limits may change before an upload completes.
 
 ### `POST /upload`
 
-Developer-authenticated. Uploads a game build.
+Developer-authenticated. Uploads one artifact of a game build. A listing with several artifacts requires one upload per artifact to each distribution server.
 
 **Auth:** NIP-98 token; the signer MUST be the developer or a fulfillment key under a currently enabled, active authorization containing `upload_build`.
 
 **Request body (`multipart/form-data`):**
 ```
 listing_event: <JSON of signed kind 30402 event>
-file: <binary game archive>
+file: <binary artifact archive>
 ```
 
 **Server MUST:**
-1. Verify `listing_event.sig`.
+1. Verify `listing_event.sig`, and derive the coordinate from it.
 2. Retrieve the current listing for the coordinate under its [freshness policy](#freshness-sensitive-operations), and verify direct developer authority, or that the current listing enables an authorization for the signing key whose lifecycle is active with the `upload_build` capability.
-3. Verify the uploaded file's SHA-256 matches `file_hash` in `listing_event`, comparing canonical lowercase hex exactly.
-4. Store the file indexed by `game_coordinate`.
+3. Verify the uploaded file's SHA-256 equals the digest of a valid `artifact` tag in the current listing, comparing canonical lowercase hex exactly. The listing must therefore be published before its artifacts are uploaded.
+4. Store the file indexed by its digest.
 
-The server does not validate `package` format or launch metadata; those bind clients.
+The server does not validate artifact formats or launch metadata; those bind clients.
 
 **Response `200`:**
 ```json
 {
   "game_coordinate": "30402:<developer-pubkey>:<d-tag>",
   "file_hash": "<sha256-hex>",
-  "download_url": "https://dist.arcadestr.io/game/30402:<developer-pubkey>:<d-tag>"
+  "download_url": "https://dist.arcadestr.io/game/30402:<developer-pubkey>:<d-tag>/<sha256-hex>"
 }
 ```
+
+`file_hash` is the digest of the stored artifact.
 
 **Error responses:**
 
 | Status | Reason |
 |---|---|
-| `400` | Malformed multipart body, invalid listing event or signature, non-canonical `file_hash`, or file SHA-256 mismatch |
+| `400` | Malformed multipart body, invalid listing event or signature, current listing has no valid artifact, or file SHA-256 matches no artifact digest of the current listing |
 | `401` | NIP-98 token invalid or expired |
 | `403` | Signer is neither the developer nor a fulfillment key under a current, active `upload_build` authorization |
 | `404` | Listing confirmed absent from relays |
@@ -1422,9 +1457,11 @@ The server MUST:
 | `500` | No server-held key is currently authorized to issue the grant, or signing/persistence failed. |
 | `503` | Current listing, campaign chain, or authorization evidence insufficient, or grant publication failed. |
 
-### `GET /game/:game_coordinate`
+### `GET /game/:game_coordinate/:digest`
 
-Streams the game archive. Requires a distribution-authorization check and an access check to pass independently.
+Streams one artifact of the game. `:digest` is the artifact's SHA-256 in canonical lowercase hex, exactly as declared by an `artifact` tag of the current listing. Requires a distribution-authorization check and an access check to pass independently.
+
+Access is evaluated per coordinate, not per artifact: a buyer entitled to the coordinate may download every artifact the current listing declares. Clients download only the artifact selected for their target.
 
 **Auth:** one of:
 
@@ -1440,7 +1477,8 @@ The server first fetches the current listing for current distribution and file p
 
 - listing signature and coordinate;
 - server distribution authorization (see [Distribution authorization](#distribution-authorization));
-- file hash and hosted file integrity;
+- that `:digest` is canonical and is declared by exactly one valid `artifact` tag of the current listing; a digest the listing does not declare is `404`, even if the server stores a file with that digest;
+- hosted file integrity against that digest;
 - file/version metadata used for the response.
 
 A server not listed in the current listing's `server` tags MUST NOT serve the file, regardless of the access basis (`451`).
@@ -1482,19 +1520,19 @@ Distribution authorization and file-hash verification remain mandatory in every 
 
 Steps 2 and 3 require no relationship between the issuing server and the serving server — the credential and its delegation are independently verifiable by anyone.
 
-**Response `200`:** binary game archive stream.
+**Response `200`:** binary stream of the selected artifact. The `ETag` is the quoted digest.
 **Response `304`:** not modified (conditional GET SHOULD be supported).
 
 **Error responses:**
 
 | Status | Reason |
 |---|---|
-| `400` | Malformed game coordinate |
+| `400` | Malformed game coordinate, or `:digest` is not canonical lowercase SHA-256 hex |
 | `401` | Invalid or expired NIP-98 token; or no valid authentication presented and no public/active timed policy applies |
 | `403` | Authenticated, but no valid token, durable credential, or applicable public/timed access policy |
-| `404` | Listing confirmed absent, or file not hosted on this server |
+| `404` | Listing confirmed absent, `:digest` not declared by the current listing's artifacts, or file not hosted on this server |
 | `451` | Server not authorized to distribute this file |
-| `500` | Stored file failed integrity re-verification against `file_hash` |
+| `500` | Stored file failed integrity re-verification against its digest |
 | `503` | Current listing evidence insufficient under the freshness policy, or required credential evidence unavailable (see above) |
 
 ## Flows
@@ -1540,13 +1578,13 @@ Buyer Client                    ADP Server                  Nostr Relays
                                8. Sign with fulfillment key
                                9. Publish ──────────────────────────────→
                                10. Return receipt + download_token ────→
-11. GET /game/:coordinate ──────────────────────────→
+11. GET /game/:coordinate/:digest ──────────────────→
     ?token=<download_token>
                                12. Verify current listing + server tags
                                    (distribution auth)
                                13. Verify token (access step 1)
                                14. Stream archive ──────────────────────→
-15. Verify file_hash, save to disk
+15. Verify artifact digest, save to disk
 ```
 
 ### Claim Flow
@@ -1571,7 +1609,7 @@ Buyer Client                    ADP Server                  Nostr Relays
                                10. Publish ─────────────────────────────→
                                11. Persist idempotency record
                                12. Return grant + download_token ──────→
-13. GET /game/:coordinate?token=<download_token> (as in Purchase Flow)
+13. GET /game/:coordinate/:digest?token=<download_token> (as in Purchase Flow)
 ```
 
 ### Portable Download Flow (different server, no prior relationship)
@@ -1580,7 +1618,7 @@ Buyer Client                    ADP Server                  Nostr Relays
 Buyer Client                    New ADP Server              Nostr Relays
 ─────────────────────────────────────────────────────────────────────────
 1. Construct NIP-98 token
-2. GET /game/:coordinate ──────────────────────────→
+2. GET /game/:coordinate/:digest ──────────────────→
    Authorization: Nostr <token>
                                3. Fetch current listing; verify server
                                   URL in server tags (distribution auth)
@@ -1595,7 +1633,7 @@ Buyer Client                    New ADP Server              Nostr Relays
                                   created_at; else apply current public
                                   or timed-access policy
                                7. Stream archive ───────────────────────→
-8. Verify file_hash, save to disk
+8. Verify artifact digest, save to disk
 ```
 
 ### Anonymous Public or Timed Download Flow
@@ -1603,7 +1641,7 @@ Buyer Client                    New ADP Server              Nostr Relays
 ```
 Client                          ADP Server                  Nostr Relays
 ─────────────────────────────────────────────────────────────────────────
-1. GET /game/:coordinate ───────────────────────────→
+1. GET /game/:coordinate/:digest ───────────────────→
    (no Authorization header, no token)
                                2. Fetch current listing under freshness
                                   policy ─────────────────────────────→
@@ -1614,7 +1652,7 @@ Client                          ADP Server                  Nostr Relays
                                   starts <= now < ends -> allow
                                   (otherwise 401)
                                5. Stream archive ───────────────────────→
-6. Verify file_hash, save to disk
+6. Verify artifact digest, save to disk
 ```
 
 No durable credential is created or checked. A client holding a durable credential can instead authenticate with NIP-98, so that its access does not depend on the current policy.
@@ -1660,7 +1698,7 @@ There is deliberately no field for a command line, a shell invocation, or publis
 
 ### Extraction requirements
 
-A client MUST NOT begin extraction before the package's SHA-256 has been verified against the listing's `file_hash`.
+A client MUST NOT begin extraction before the package's SHA-256 has been verified against the selected artifact's digest.
 
 During extraction the client MUST:
 
@@ -1712,7 +1750,7 @@ Launching MUST NOT require contacting a relay or an ADP server. See [Execution i
 At install time the client MUST persist a resolved snapshot containing at minimum:
 
 - the game coordinate and the installation root;
-- the package digest actually verified;
+- the selected `artifact-id` and the package digest actually verified;
 - the **resolved** package format, operating system, and architecture;
 - the full set of launch profiles as resolved, including which were found unavailable;
 - the resolved publisher-default profile ID, when the signed listing supplied a valid one;
@@ -1731,7 +1769,9 @@ Launching MUST use the pinned snapshot. A client MUST NOT re-resolve launch conf
 
 ### Updates
 
-An update is available when the current listing's `file_hash` differs from the installed snapshot's package digest. That comparison is the entire detection rule.
+An update is available when the digest of the artifact the current listing selects for the installation's resolved target differs from the installed snapshot's package digest. That comparison is the entire detection rule. A revision that changes only another target's artifact is not an update for this installation.
+
+If the current listing no longer selects any artifact for the installation's resolved target, no update is available and the client SHOULD report that the installed target is no longer published. The existing installation remains launchable.
 
 The `version` tag MUST NOT be used for this. It is a free-form publisher string — `1.2.0`, `Build 447`, `2026-08-01` — and no ordering can be derived from it reliably. `kind:30402` is replaceable, so the current listing is by definition the current build; a client syncs to what the developer publishes now rather than climbing a version sequence. A publisher who republishes an earlier build produces an update that installs that earlier build, which is correct. Clients SHOULD name the action with the target version so this does not appear to be a defect.
 
@@ -1833,31 +1873,30 @@ A client extracting a package with its own code produces no such stream. Extract
 
 **This specification does not require clients to apply Mark-of-the-Web to extracted files.** The reasoning is that virtually all independent game builds are unsigned, marking would produce a warning on essentially every launch, and a warning that always fires trains buyers to dismiss it — degrading the signal without adding protection.
 
-This trade should be stated precisely. Declining to mark **removes one operating-system reputation check**, and nothing in this protocol replaces it. The developer signature over `file_hash` is a different kind of claim: it establishes that these are exactly the bytes the publisher signed, which is provenance, not safety. A correctly-signed package from a compromised or malicious publisher passes verification unchanged. SmartScreen answers a question this protocol does not ask, and the decision here is to accept the loss of that answer in exchange for warnings that mean something when they do appear.
+This trade should be stated precisely. Declining to mark **removes one operating-system reputation check**, and nothing in this protocol replaces it. The developer signature over an artifact digest is a different kind of claim: it establishes that these are exactly the bytes the publisher signed, which is provenance, not safety. A correctly-signed package from a compromised or malicious publisher passes verification unchanged. SmartScreen answers a question this protocol does not ask, and the decision here is to accept the loss of that answer in exchange for warnings that mean something when they do appear.
 
 This is recorded as a deliberate decision rather than left as an implementation accident, because the alternative is roughly one line of code and would otherwise be adopted or dropped inconsistently. Clients MAY offer marking as a user-controlled setting. A client that marks extracted files MUST do so uniformly and MUST NOT vary by publisher.
 
 ## Forward compatibility
 
-A subsequent revision will introduce multiple platform artifacts under one coordinate and an immutable release manifest event. The vocabulary here is chosen so that migration is a remapping:
+This version carries multiple platform artifacts under one coordinate as `artifact` tags on the replaceable listing. A later revision may introduce an immutable release manifest event, for example to support release channels. The vocabulary here is chosen so that such a migration is a remapping:
 
-| This version (`kind:30402` tags) | Future release manifest |
+| This version (`kind:30402` tags) | Possible release manifest |
 |---|---|
-| `file_hash` | per-artifact `digest` |
-| `package` | per-artifact `format` |
-| `platform` (fused `<os>-<arch>`) | per-artifact `os` / `arch`, as separate lists |
-| `launch` tags | per-artifact `launch` array, same fields |
+| `artifact` digest | per-artifact `digest` |
+| `artifact` format | per-artifact `format` |
+| `artifact` targets (fused `<os>-<arch>`) | per-artifact `os` / `arch`, as separate lists |
+| `launch` tags, scoped by `artifact-id` | per-artifact `launch` array, same fields |
 | target-scoped `launch_default` | per-artifact `default_profile_id` |
 | `version` | manifest `version` |
 | — | manifest `channel` |
-| — | per-artifact `sources` |
+| `server` tags (listing-wide) | per-artifact `sources` |
 
-Two properties do not survive migration unchanged and are called out here so implementations do not depend on them:
+One property does not survive such a migration unchanged and is called out here so implementations do not depend on it:
 
-- **Eligibility moves from the listing to the artifact,** and profiles gain the ability to narrow it further. Implementations SHOULD keep the selection predicate in a distinct code path from the execution parameters even though this version gives it only one input.
-- **The fused `platform` form is not carried forward.** The split form is what the manifest uses. Clients SHOULD parse `platform` into separate OS and architecture values internally rather than matching the fused string.
+- **The fused `<os>-<arch>` form is not carried forward.** The split form is what a manifest would use. Clients SHOULD parse targets into separate OS and architecture values internally rather than matching the fused string.
 
-Launch profiles as defined here are protocol-neutral: nothing in [Extraction requirements](#extraction-requirements), [Execution requirements](#execution-requirements), or [Installation records](#installation-records) refers to how the profile was encoded. A client structured accordingly replaces its resolver when the manifest arrives and changes nothing else.
+Launch profiles as defined here are protocol-neutral: nothing in [Extraction requirements](#extraction-requirements), [Execution requirements](#execution-requirements), or [Installation records](#installation-records) refers to how the profile was encoded. A client structured accordingly replaces its resolver when a manifest arrives and changes nothing else.
 
 ## Security Considerations
 
@@ -1885,15 +1924,16 @@ Launch profiles as defined here are protocol-neutral: nothing in [Extraction req
 - **Durable proof precedence:** current listing mode cannot erase previously acquired rights.
 - **Timed access is non-durable:** servers MUST NOT infer access after `ends`.
 - **Distribution remains independent:** public access and ownership never authorize an unlisted server to distribute the file.
-- **NIP-98 token scope:** the `u` tag must exactly match the request URL as defined in [NIP-98 `u` tag comparison](#nip-98-u-tag-comparison); a token for `/purchase/confirm` MUST NOT be accepted for `/game/:id`.
+- **NIP-98 token scope:** the `u` tag must exactly match the request URL as defined in [NIP-98 `u` tag comparison](#nip-98-u-tag-comparison); a token for `/purchase/confirm` MUST NOT be accepted for `/game/:id/:digest`, and a token for one artifact's URL MUST NOT be accepted for another's.
 - **NIP-98 origin binding:** a `u` tag comparison that omits scheme and authority permits cross-origin replay of an otherwise-valid authorization within its validity window. Because ADP servers are interchangeable and several may serve the same coordinate, this is a live risk rather than a theoretical one. Scheme and authority MUST come from configuration, never from request headers.
-- **File integrity:** `file_hash` is a developer commitment. Servers SHOULD periodically re-verify stored files against it.
+- **File integrity:** each artifact digest is a developer commitment. Servers SHOULD periodically re-verify stored files against it.
+- **Artifact selection is bounded by the current listing:** a server serves a digest only while the current listing declares it. A stored file whose digest a later revision dropped is no longer downloadable for that coordinate, even though the server may still hold it.
 - **Encoding canonicality:** hex-valued fields have exactly one valid form (see [Canonical Hex Encoding](#canonical-hex-encoding)). Accepting variants of a value used as a key or compared for equality creates a class of defect in which two representations of the same artifact are treated as distinct, defeating deduplication and producing verification results that depend on which participant performed the comparison.
 - **Evidence asymmetry:** applying a relay-completeness threshold to positive findings makes availability depend on the least available relay rather than the most available one, inverting the redundancy relays provide. The threshold belongs on negative findings only; see [Relay availability](#relay-availability).
 
 ### Packages and execution
 
-- **Hash verification proves provenance, not safety.** `file_hash` establishes that the archive is the one the developer signed. It says nothing about whether its entry names are safe to write, and every extraction rule above assumes a hostile archive from a correctly-signed publisher.
+- **Hash verification proves provenance, not safety.** An artifact digest establishes that the archive is the one the developer signed. It says nothing about whether its entry names are safe to write, and every extraction rule above assumes a hostile archive from a correctly-signed publisher.
 - **Executable selection is a privilege inside an already-verified archive.** A replaceable listing can be revised to point a profile at a different file that was always present in the package. The exposure is bounded — the file was shipped by the developer and covered by the digest — but it is not nil, and it is why installations pin their snapshot rather than re-resolving. A publisher key compromise can misdirect future installs; it cannot alter existing ones.
 - **Launching is arbitrary code execution, by design.** This specification defines no sandbox. It is the same trust the buyer extends to any downloaded game, and the same posture as every comparable storefront, but it should be stated rather than implied.
 - **Argument injection is prevented structurally, not by escaping.** Arguments are a list and are never re-parsed. Any implementation that builds a command string reintroduces the entire class.
@@ -1933,7 +1973,8 @@ For a server to be considered ADP-01 compliant it SHOULD implement:
 
 - [ ] Serving `/.well-known/adp` and publishing a `kind:30403` announcement.
 - [ ] Verifying direct developer upload or current enabled authorization with `upload_build`.
-- [ ] Verifying file SHA-256 against `file_hash` on upload and periodically thereafter.
+- [ ] Verifying file SHA-256 against a digest declared by the listing's `artifact` tags on upload, and periodically thereafter.
+- [ ] Serving only artifacts whose digest the current listing declares, selected by digest in `/game/:game_coordinate/:digest`.
 - [ ] Rejecting non-lowercase hex in every field documented as hex-encoded, rather than normalizing on read.
 - [ ] Verifying NIP-98, listing signature, and payment proof before issuing a receipt in `/purchase/confirm`.
 - [ ] Resolving the listing's `lud16` tag (never the developer's profile) to an LSP `nostrPubkey` and confirming the zap receipt was signed by it, before accepting the zap-receipt payment path — see [LSP Verification](#lsp-verification-lud16).
@@ -1944,7 +1985,7 @@ For a server to be considered ADP-01 compliant it SHOULD implement:
 - [ ] Resolving authorization and campaign chains with valid-prefix semantics and distinguishing invalidity from incomplete relay coverage.
 - [ ] Implementing `POST /entitlement/claim` with campaign-chain validation, `issue_grant` authorization, and local `(buyer, coordinate, campaign)` idempotency.
 - [ ] Verifying Entitlement Grants with campaign anchoring, issuance delegation, and developer-only revocation.
-- [ ] Evaluating distribution authorization (`server` tags) independently of access in `/game/:game_coordinate`, and evaluating access in the defined order.
+- [ ] Evaluating distribution authorization (`server` tags) independently of access in `/game/:game_coordinate/:digest`, and evaluating access in the defined order.
 - [ ] Validating durable credentials before evaluating current ungated access policy.
 - [ ] Never inferring public ADP access from zero or malformed price data.
 - [ ] Applying coordinate-level ownership scope consistently to receipts and grants.
@@ -1969,11 +2010,11 @@ Clients implementing campaigns SHOULD additionally:
 
 Clients implementing installation and launch SHOULD additionally:
 
-- [ ] Validate `package`, `launch`, `launch_default`, and `platform` metadata per [Package Metadata and Launch Profiles](#package-metadata-and-launch-profiles), failing the launch tier on ambiguity rather than resolving by tag order.
-- [ ] Verify `file_hash` before extraction and apply [Path rules](#path-rules), link and entry-type rejection, and mid-stream decompression limits.
+- [ ] Validate `artifact`, `launch`, `launch_default`, and `platform` metadata per [Artifacts and Launch Profiles](#artifacts-and-launch-profiles), selecting exactly one artifact for the host target and failing the launch tier on ambiguity rather than resolving by tag order.
+- [ ] Verify the selected artifact's digest before extraction and apply [Path rules](#path-rules), link and entry-type rejection, and mid-stream decompression limits.
 - [ ] Persist the resolved snapshot, per-entry manifest, and raw signed listing; launch only from the pinned snapshot.
 - [ ] Launch by direct execution with a list argument vector, no shell, no elevation, and no publisher-controlled environment.
-- [ ] Detect updates by `file_hash` only, reconcile trees without deleting untracked data, and honor `update-conflict` and `requires-repair`.
+- [ ] Detect updates by the installed target's artifact digest only, reconcile trees without deleting untracked data, and honor `update-conflict` and `requires-repair`.
 - [ ] Never require network access or ownership re-verification to launch.
 
 ## Open Questions
@@ -1987,7 +2028,7 @@ Carried forward from the consolidated documents:
 - **Formal allocation of `<adp-campaign-kind>`.** Implementations use `1031` provisionally; it is not a standardized allocation.
 - **Formal allocation of split-settlement kinds `1032`–`1034`,** currently experimental.
 - **Discount campaigns** remain in the paid NIP-102 path and require separate pricing semantics if standardized later.
-- **Package format detection for legacy listings.** Listings without a `package` tag are offered no execution. Whether a client should offer opt-in sniffing for such listings, and with what warning, is unresolved.
+- **Per-artifact servers.** `server` tags are listing-wide, so every distribution server is expected to host every artifact. Whether a listing should be able to scope a server to a subset of artifacts is unresolved.
 - **Long-path handling on Windows.** Rule 9 plus a short installation root is expected to be sufficient for the engine layouts observed so far. It has not been validated against a deeply-nested Unreal tree.
 - **Constants chosen rather than derived.** Every numeric limit in the package and launch rules — the path and segment lengths in [Path rules](#path-rules) rule 9, the argument count and length caps, the `profile-id` and `display-name` lengths, the entry-count cap, and the 200:1 compression-ratio cap with its 64 MiB warm-up — was selected on judgement, not measurement. They are recorded here as a single list so they can be revisited together against real published games rather than discovered piecemeal. The ratio's calculation is normative; these threshold values remain provisional policy to validate during field use.
 - **Verification as a buyer action.** The per-entry manifest makes verifying an installation and repairing it from a retained package a walk over recorded regular-file digests. This specification requires the manifest but does not require the client to expose the operation, since its value is diagnostic and no field experience yet exists to shape it.
@@ -2006,7 +2047,7 @@ The following decisions were taken during consolidation and are incorporated abo
 
 | Item | Decision | Applied in |
 |---|---|---|
-| OQ-1 | Public and active timed-access downloads permit anonymous access without NIP-98. | [Acquisition policy](#acquisition-policy), [`GET /game/:game_coordinate`](#get-gamegame_coordinate) |
+| OQ-1 | Public and active timed-access downloads permit anonymous access without NIP-98. | [Acquisition policy](#acquisition-policy), [`GET /game/:game_coordinate/:digest`](#get-gamegame_coordinatedigest) |
 | OQ-2 | Positive-evidence model with publisher-preferred (NIP-65) relay discovery, documented freshness policies for freshness-sensitive operations, and `503` for indeterminate evidence. No specific relay is required. | [Relay availability](#relay-availability), [Implementation Notes](#implementation-notes) |
 | OQ-3 | Canonical lowercase hex is required for ADP-controlled fields. Repository copies are reconciled without silently changing normative behavior. | [Canonical Hex Encoding](#canonical-hex-encoding) |
 | OQ-4 | HTTP error responses are standardized; `503` signals insufficient relay evidence. | [HTTP errors](#http-errors) and each endpoint |
@@ -2018,6 +2059,7 @@ The following decisions were taken during consolidation and are incorporated abo
 | OQ-12 | A retry of an accepted purchase by its buyer, for its coordinate, returns the original signed receipt and may carry a fresh token while the buyer remains entitled and distribution is authorized. Any other reuse is `409`. The receipt is stored atomically with its acceptance before publication. | [Replay protection](#replay-protection), [`POST /purchase/confirm`](#post-purchaseconfirm) |
 | OQ-10 | `kind:30404` is documented using the existing attestation format; historical credential authority remains anchored to `kind:30406`. | [Fulfillment Provisioning Attestation](#fulfillment-provisioning-attestation-kind30404) |
 | OQ-11 | The consolidated draft is ADP `0.3.0`; independently versioned schemas keep their own versions. | [Status of this document](#status-of-this-document) |
+| OQ-13 | Per-platform artifacts are carried as `artifact` tags on the replaceable listing rather than in a separate release-manifest event. The single-archive `file_hash`/`package` form is removed without a compatibility path, since no listing was published under it. Downloads select an artifact by digest. This is ADP `0.4.0`. | [Artifacts](#artifacts-and-launch-profiles), [`GET /game/:game_coordinate/:digest`](#get-gamegame_coordinatedigest) |
 | — | No early-activation allowance for fulfillment authorizations or attestations. | [No early activation](#no-early-activation) |
 | — | Split-settlement endpoints stay outside the normative specification. | [Experimental split-settlement profile](#experimental-split-settlement-profile-version-1) |
 | — | NIP-102 and NIP-103 remain independent specifications, unchanged. | [Relationship to Other Specifications](#relationship-to-other-specifications) |

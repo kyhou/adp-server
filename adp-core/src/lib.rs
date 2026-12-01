@@ -28,6 +28,7 @@ pub use campaign::{
     resolve_campaign_at, CampaignEvent, CampaignMode, CampaignStatus, CampaignTerms,
     CampaignTransition, ResolvedCampaign,
 };
+pub use canonical_hex::is_canonical_sha256;
 pub use chain::ChainResolutionError;
 pub use entitlement::{
     build_entitlement_event_builder, group_parsed_entitlements, parse_entitlement_event,
@@ -37,7 +38,10 @@ pub use entitlement::{
 pub use entitlement_adp::{verify_adp_developer_grant, verify_adp_entitlement};
 pub use error::AdpError;
 pub use kinds::{ADP_VERSION, EXPERIMENTAL_ADP_CAMPAIGN_KIND, EXPERIMENTAL_ENTITLEMENT_GRANT_KIND};
-pub use listing::{AcquisitionPolicy, AdpListing, CampaignPointer, FulfillmentAuthorization};
+pub use listing::{
+    is_valid_artifact_id, AcquisitionPolicy, AdpListing, ArtifactSetDefect, CampaignPointer,
+    FulfillmentAuthorization, ListingArtifact,
+};
 pub use nip98::{decode_authorization_header, verify_nip98, Nip98Verified};
 pub use payment::{verify_bolt11_preimage, verify_zap_receipt, VerifiedPaymentProof};
 pub use provisioning::{

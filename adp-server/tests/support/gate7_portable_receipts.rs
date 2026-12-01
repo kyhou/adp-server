@@ -297,7 +297,11 @@ async fn gate7_same_portable_receipt_works_on_two_independent_authorized_servers
             RelayLookup::Found(vec![receipt.clone()]),
         )
         .await;
-        let target = format!("/game/{}", coordinate.replace(':', "%3A"));
+        let target = format!(
+        "/game/{}/{}",
+        coordinate.replace(':', "%3A"),
+        game_digest()
+    );
         let response = router
             .oneshot(
                 Request::builder()
@@ -901,7 +905,11 @@ async fn gate8_status(
     buyer: &Keys,
     coordinate: &str,
 ) -> StatusCode {
-    let target = format!("/game/{}", coordinate.replace(':', "%3A"));
+    let target = format!(
+        "/game/{}/{}",
+        coordinate.replace(':', "%3A"),
+        game_digest()
+    );
     router
         .oneshot(
             Request::builder()

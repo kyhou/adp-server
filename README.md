@@ -127,7 +127,7 @@ with the other devices; leave it unused pending approved disposition.
 | `POST` | `/upload` | NIP-98 (developer or delegated fulfillment key) | §`POST /upload` |
 | `POST` | `/purchase/confirm` | NIP-98 (buyer) | §`POST /purchase/confirm` |
 | `POST` | `/entitlement/claim` | NIP-98 (buyer) | §`POST /entitlement/claim` |
-| `GET`  | `/game/{game_coordinate}` | NIP-98 or `?token=` (ADP-01 also requires anonymous public/timed access; not yet implemented — see `docs/protocol-implementation-gaps.md`) | §`GET /game/:game_coordinate` |
+| `GET`  | `/game/{game_coordinate}/{digest}` | NIP-98, `?token=`, or none under public/active timed access. Serves one artifact the current listing declares. | §`GET /game/:game_coordinate/:digest` |
 
 `ADP-01.md` is a byte-for-byte mirror of the canonical `../Arcadestr/ADP-01.md`;
 see `docs/README.md` §Protocol Synchronization. The `/settlement/*` and health
