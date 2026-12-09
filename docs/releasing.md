@@ -70,22 +70,19 @@ another instance's keys or database paths.
 
 1. Set `version` in `adp-server/Cargo.toml` to `X.Y.Z`, run
    `cargo build --locked` so `Cargo.lock` agrees, and commit to `main`.
-2. Tag that commit and push the tag to Forgejo (`origin`):
+2. Push `main` to GitHub, then tag that commit and push the tag:
 
    ```bash
+   git push origin main
    git tag -a vX.Y.Z -m "adp-server vX.Y.Z"
    git push origin vX.Y.Z
    ```
 
-3. The Forgejo push mirror forwards the tag to GitHub, where the tag push
-   starts the release workflow. Confirm the tag arrived:
+3. The GitHub tag push starts the release workflow. Confirm the tag arrived:
 
    ```bash
    git ls-remote https://github.com/kyhou/adp-server.git refs/tags/vX.Y.Z
    ```
-
-   If it is missing, run "Synchronize now" for the push mirror in the Forgejo
-   repository settings. Until the mirror delivers the tag, nothing is built.
 
 The workflow refuses tags that are not `vX.Y.Z`, that point outside `main`,
 or whose version differs from `adp-server/Cargo.toml`. Tags are never moved or
