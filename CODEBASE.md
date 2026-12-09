@@ -955,6 +955,9 @@ pre-release, and never alters a published release. See `docs/releasing.md`.
 | `ADP_ALLOW_INSECURE_LNURL` | No | `false` | If `true` and domain is loopback (localhost, 127.0.0.1, ::1), allowed http:// LNURL resolution. |
 | `ADP_DOWNLOAD_TOKEN_TTL_SECS` | No | `900` | TTL for download tokens issued by `/purchase/confirm`. |
 | `ADP_FILE_REVERIFY_INTERVAL_SECS` | No | `3600` | Seconds between background SHA-256 re-verification passes over stored files. |
+| `ADP_PAYMENT_WINDOW_SECS` | No | `1800` | Split-quote payment window (`payment_expires_at = issued_at + value`). |
+| `ADP_MIN_CONFIRMATION_WINDOW_SECS` | No | `86400` | Minimum confirmation window; `confirmation_expires_at = max(issued_at + value, latest preflight invoice expiry)`. |
+| `ADP_MAX_CONFIRMATION_WINDOW_SECS` | No | `604800` | Latest accepted wallet invoice expiry (`issued_at + value`), also bounds refund invoices. Startup refuses `0 < payment <= min <= max <= 2592000` violations. |
 | `ADP_FEE_POLICY` | No | `{"type":"none"}` | JSON `FeePolicy`; fixed and basis-point values are integers in msat/bps. No rate is hardcoded. |
 | `ADP_PAYMENT_DESTINATION` | No | — | Operator Lightning address/LNURL-pay endpoint. Split advertisement is enabled only with this and a terms root. |
 | `ADP_TERMS_EVENT_ID` | No | — | Stable immutable signed `kind:1032` offer root advertised by this deployment. |

@@ -272,6 +272,7 @@ async fn fixture_with_options(
         master_key: [7u8; 32],
         allow_insecure_lnurl: true,
         download_token_ttl_secs: 900,
+        quote_deadlines: Default::default(),
         file_reverify_interval_secs: 3600,
     };
     let keystore = KeyStore::new(storage.pool(), config.master_key);

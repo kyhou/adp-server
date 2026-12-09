@@ -826,8 +826,19 @@ by the quote.
 
 #### Quote activation and payment
 
-Issuance fixes `payment_expires_at = issued_at + 1800` and
-`confirmation_expires_at = issued_at + 86400`. A signed quote begins `draft`,
+Issuance fixes `payment_expires_at = issued_at + payment_window` and a
+provisional `confirmation_expires_at = issued_at + min_confirmation_window`.
+LNURL-pay gives the processor no control over invoice lifetime, so at
+activation the processor stretches the confirmation deadline to
+`max(issued_at + min_confirmation_window, latest preflighted invoice expiry)`,
+keeping every disclosed invoice payable for the whole quote lifetime. It MUST
+refuse a preflighted invoice expiring after
+`issued_at + max_confirmation_window`. The windows are processor policy
+(defaults 1800, 86400 and 604800 seconds) and MUST satisfy
+`0 < payment <= min_confirmation <= max_confirmation <= 2592000`. Verifiers do
+not know the policy; they MUST reject a quote unless
+`issued_at < payment_expires_at <= confirmation_expires_at <= issued_at + 2592000`.
+Once active, the deadline is fixed. A signed quote begins `draft`,
 then `preflighting`; it is not payable until the processor validates the buyer's
 designated Lightning-address/LNURL-pay endpoint and obtains a processor-controlled
 exact invoice for **every** positive leg. The destination's `minSendable` and

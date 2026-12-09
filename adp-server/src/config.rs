@@ -74,6 +74,9 @@ pub struct Config {
     pub allow_insecure_lnurl: bool,
     pub download_token_ttl_secs: i64,
     pub file_reverify_interval_secs: u64,
+    /// Split-settlement quote deadlines (`ADP_PAYMENT_WINDOW_SECS`,
+    /// `ADP_MIN_CONFIRMATION_WINDOW_SECS`, `ADP_MAX_CONFIRMATION_WINDOW_SECS`).
+    pub quote_deadlines: adp_core::QuoteDeadlinePolicy,
 }
 
 /// Default operator-configured relays. Diverse operators that accepted and
@@ -113,7 +116,77 @@ impl Config {
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(3600),
+            quote_deadlines: parse_quote_deadlines(
+                env::var("ADP_PAYMENT_WINDOW_SECS").ok().as_deref(),
+                env::var("ADP_MIN_CONFIRMATION_WINDOW_SECS").ok().as_deref(),
+                env::var("ADP_MAX_CONFIRMATION_WINDOW_SECS").ok().as_deref(),
+            )
+            .unwrap_or_else(|error| panic!("{error}")),
         }
+    }
+}
+
+/// Parses the quote deadline overrides. Unset values use the protocol
+/// defaults; the combined policy must pass [`adp_core::QuoteDeadlinePolicy::validate`].
+pub fn parse_quote_deadlines(
+    payment_window: Option<&str>,
+    min_confirmation_window: Option<&str>,
+    max_confirmation_window: Option<&str>,
+) -> Result<adp_core::QuoteDeadlinePolicy, String> {
+    fn seconds(name: &str, raw: Option<&str>, default: u64) -> Result<u64, String> {
+        match raw {
+            None => Ok(default),
+            Some(value) => value
+                .trim()
+                .parse::<u64>()
+                .map_err(|_| format!("{name} must be a non-negative integer number of seconds")),
+        }
+    }
+    let defaults = adp_core::QuoteDeadlinePolicy::default();
+    let policy = adp_core::QuoteDeadlinePolicy {
+        payment_window_secs: seconds(
+            "ADP_PAYMENT_WINDOW_SECS",
+            payment_window,
+            defaults.payment_window_secs,
+        )?,
+        min_confirmation_window_secs: seconds(
+            "ADP_MIN_CONFIRMATION_WINDOW_SECS",
+            min_confirmation_window,
+            defaults.min_confirmation_window_secs,
+        )?,
+        max_confirmation_window_secs: seconds(
+            "ADP_MAX_CONFIRMATION_WINDOW_SECS",
+            max_confirmation_window,
+            defaults.max_confirmation_window_secs,
+        )?,
+    };
+    policy.validate().map_err(|error| error.to_string())?;
+    Ok(policy)
+}
+
+#[cfg(test)]
+mod quote_deadline_config_tests {
+    use super::parse_quote_deadlines;
+
+    #[test]
+    fn defaults_and_overrides_parse() {
+        let defaults = parse_quote_deadlines(None, None, None).expect("defaults");
+        assert_eq!(defaults, adp_core::QuoteDeadlinePolicy::default());
+        let custom =
+            parse_quote_deadlines(Some("600"), Some(" 3600 "), Some("1209600")).expect("custom");
+        assert_eq!(custom.payment_window_secs, 600);
+        assert_eq!(custom.min_confirmation_window_secs, 3_600);
+        assert_eq!(custom.max_confirmation_window_secs, 1_209_600);
+    }
+
+    #[test]
+    fn malformed_or_incoherent_values_are_refused() {
+        assert!(parse_quote_deadlines(Some("soon"), None, None).is_err());
+        assert!(parse_quote_deadlines(Some("-1"), None, None).is_err());
+        assert!(parse_quote_deadlines(Some("0"), None, None).is_err());
+        assert!(parse_quote_deadlines(None, Some("700000"), None).is_err());
+        assert!(parse_quote_deadlines(None, None, Some("3600")).is_err());
+        assert!(parse_quote_deadlines(None, None, Some("2592001")).is_err());
     }
 }
 

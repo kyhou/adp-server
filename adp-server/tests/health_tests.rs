@@ -115,6 +115,7 @@ async fn app() -> axum::Router {
         master_key: [5u8; 32],
         allow_insecure_lnurl: false,
         download_token_ttl_secs: 900,
+        quote_deadlines: Default::default(),
         file_reverify_interval_secs: 3600,
     };
     routes::router(AppState {

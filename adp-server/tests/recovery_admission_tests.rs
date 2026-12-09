@@ -115,6 +115,7 @@ async fn fixture(failed: bool) -> (tempfile::TempDir, Storage, axum::Router, Key
         master_key: [7; 32],
         allow_insecure_lnurl: true,
         download_token_ttl_secs: 900,
+        quote_deadlines: Default::default(),
         file_reverify_interval_secs: 3600,
     };
     let app = routes::router_with_settlement_clock(

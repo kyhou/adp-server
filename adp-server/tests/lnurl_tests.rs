@@ -36,6 +36,10 @@ async fn rejects_malformed_lud16() {
 }
 
 fn invoice(amount_msat: u64, issued_at: u64) -> String {
+    invoice_with_expiry(amount_msat, issued_at, 600)
+}
+
+fn invoice_with_expiry(amount_msat: u64, issued_at: u64, expiry_secs: u64) -> String {
     let secp = Secp256k1::new();
     let private_key = SecretKey::from_slice(&[3; 32]).expect("secret key");
     InvoiceBuilder::new(Currency::Bitcoin)
@@ -44,7 +48,7 @@ fn invoice(amount_msat: u64, issued_at: u64) -> String {
         .payment_hash(sha256::Hash::hash(&[4; 32]))
         .payment_secret(PaymentSecret([5; 32]))
         .duration_since_epoch(std::time::Duration::from_secs(issued_at))
-        .expiry_time(std::time::Duration::from_secs(600))
+        .expiry_time(std::time::Duration::from_secs(expiry_secs))
         .min_final_cltv_expiry_delta(144)
         .build_signed(|hash| secp.sign_ecdsa_recoverable(hash, &private_key))
         .expect("invoice")
@@ -96,6 +100,72 @@ async fn requests_and_validates_exact_invoice() {
 
     assert_eq!(exact.provenance.lsp_pubkey, lsp.public_key().to_hex());
     assert_eq!(exact.expires_at, now + 600);
+}
+
+async fn exact_invoice_with_lifetime(
+    expiry_secs: u64,
+    max_expires_at_offset: u64,
+) -> Result<adp_server::lnurl::ExactInvoice, adp_server::lnurl::LnurlError> {
+    let server = MockServer::start().await;
+    let lsp = nostr_sdk::Keys::generate();
+    let keys = nostr_sdk::Keys::generate();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_secs();
+    Mock::given(method("GET"))
+        .and(path("/pay"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "callback": format!("{}/invoice", server.uri()),
+            "minSendable": 1000,
+            "maxSendable": 5000,
+            "nostrPubkey": lsp.public_key().to_hex(),
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/invoice"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "pr": invoice_with_expiry(2000, now, expiry_secs)
+        })))
+        .mount(&server)
+        .await;
+    request_exact_invoice(
+        &format!("{}/pay", server.uri()),
+        2000,
+        keys.public_key(),
+        keys.public_key(),
+        None,
+        None,
+        now + max_expires_at_offset,
+        true,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn accepts_day_long_wallet_invoice_within_processor_maximum() {
+    // Wallets that issue 24h invoices must fit a 7-day processor maximum.
+    let exact = exact_invoice_with_lifetime(86_400, 604_800)
+        .await
+        .expect("24h invoice accepted");
+    assert!(exact.bolt11.starts_with("lnbc"));
+}
+
+#[tokio::test]
+async fn rejects_wallet_invoice_beyond_processor_maximum() {
+    let error = exact_invoice_with_lifetime(86_401, 86_400)
+        .await
+        .expect_err("too-long invoice rejected");
+    assert!(error.to_string().contains("lifetime too long"), "{error}");
+}
+
+#[tokio::test]
+async fn rejects_already_expired_wallet_invoice() {
+    let error = exact_invoice_with_lifetime(0, 86_400)
+        .await
+        .expect_err("expired invoice rejected");
+    assert!(error.to_string().contains("already expired"), "{error}");
 }
 
 #[tokio::test]

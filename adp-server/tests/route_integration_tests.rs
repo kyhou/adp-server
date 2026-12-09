@@ -326,6 +326,7 @@ async fn upload_route_case(bytes: usize, limit: u64, corrupt: bool) {
         master_key: [9; 32],
         allow_insecure_lnurl: false,
         download_token_ttl_secs: 900,
+        quote_deadlines: Default::default(),
         file_reverify_interval_secs: 3600,
     };
     let app = routes::router(AppState {
@@ -470,6 +471,7 @@ async fn provision_confirm_download_revoke_confirm_fails() {
         master_key: [9u8; 32],
         allow_insecure_lnurl: false,
         download_token_ttl_secs: 900,
+        quote_deadlines: Default::default(),
         file_reverify_interval_secs: 3600,
     };
     let state = AppState {
@@ -847,6 +849,7 @@ async fn purchase_fixture() -> PurchaseFixture {
         master_key: [9u8; 32],
         allow_insecure_lnurl: false,
         download_token_ttl_secs: 900,
+        quote_deadlines: Default::default(),
         file_reverify_interval_secs: 3600,
     };
     let state = AppState {
@@ -1170,6 +1173,7 @@ async fn an_uploader_without_upload_authority_gets_403() {
         master_key: [9; 32],
         allow_insecure_lnurl: false,
         download_token_ttl_secs: 900,
+        quote_deadlines: Default::default(),
         file_reverify_interval_secs: 3600,
     };
     let app = routes::router(AppState {
@@ -1271,6 +1275,7 @@ async fn upload_rejects_a_listing_with_an_uppercase_artifact_digest() {
         master_key: [9; 32],
         allow_insecure_lnurl: false,
         download_token_ttl_secs: 900,
+        quote_deadlines: Default::default(),
         file_reverify_interval_secs: 3600,
     };
     let app = routes::router(AppState {

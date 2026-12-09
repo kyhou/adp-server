@@ -9,8 +9,16 @@ pub const TERMS_KIND: u16 = 1032;
 pub const QUOTE_KIND: u16 = 1033;
 pub const RECOVERY_KIND: u16 = 1034;
 pub const SETTLEMENT_VERSION: u16 = 1;
+/// Default processor payment window.
 pub const PAYMENT_WINDOW_SECS: u64 = 1_800;
+/// Default minimum confirmation window (the quote never closes earlier).
 pub const CONFIRMATION_WINDOW_SECS: u64 = 86_400;
+/// Default processor cap on the confirmation window. The window stretches to
+/// the latest preflighted invoice expiry, but never beyond this.
+pub const MAX_CONFIRMATION_WINDOW_SECS: u64 = 604_800;
+/// Protocol ceiling every verifier enforces regardless of processor policy:
+/// longer windows would let one wallet hold a partial-payment refund hostage.
+pub const PROTOCOL_MAX_CONFIRMATION_WINDOW_SECS: u64 = 2_592_000;
 pub const RECOVERY_CLAIM_GRACE_SECS: u64 = 3_600;
 pub const REFUND_DUE_SECS: u64 = 604_800;
 
@@ -116,6 +124,62 @@ pub struct SignedQuote {
     pub state: QuoteState,
     #[serde(default)]
     pub failure_at: Option<u64>,
+}
+
+/// Processor-chosen quote deadlines. The confirmation deadline is
+/// `max(issued_at + min_confirmation, latest invoice expiry)` and the latest
+/// invoice expiry may not exceed `issued_at + max_confirmation`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuoteDeadlinePolicy {
+    pub payment_window_secs: u64,
+    pub min_confirmation_window_secs: u64,
+    pub max_confirmation_window_secs: u64,
+}
+
+impl Default for QuoteDeadlinePolicy {
+    fn default() -> Self {
+        Self {
+            payment_window_secs: PAYMENT_WINDOW_SECS,
+            min_confirmation_window_secs: CONFIRMATION_WINDOW_SECS,
+            max_confirmation_window_secs: MAX_CONFIRMATION_WINDOW_SECS,
+        }
+    }
+}
+
+impl QuoteDeadlinePolicy {
+    /// `0 < payment <= min_confirmation <= max_confirmation <= protocol ceiling`.
+    pub fn validate(&self) -> Result<(), SettlementError> {
+        if self.payment_window_secs == 0
+            || self.payment_window_secs > self.min_confirmation_window_secs
+            || self.min_confirmation_window_secs > self.max_confirmation_window_secs
+            || self.max_confirmation_window_secs > PROTOCOL_MAX_CONFIRMATION_WINDOW_SECS
+        {
+            return Err(SettlementError::Quote(format!(
+                "deadline policy must satisfy 0 < payment ({}) <= min confirmation ({}) <= max confirmation ({}) <= {}",
+                self.payment_window_secs,
+                self.min_confirmation_window_secs,
+                self.max_confirmation_window_secs,
+                PROTOCOL_MAX_CONFIRMATION_WINDOW_SECS
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// Structural deadline invariants every verifier checks, independent of the
+/// processor's configured policy.
+pub fn validate_quote_deadlines(quote: &SignedQuote) -> Result<(), SettlementError> {
+    let ceiling = quote
+        .issued_at
+        .checked_add(PROTOCOL_MAX_CONFIRMATION_WINDOW_SECS)
+        .ok_or(SettlementError::Overflow)?;
+    if quote.payment_expires_at <= quote.issued_at
+        || quote.confirmation_expires_at < quote.payment_expires_at
+        || quote.confirmation_expires_at > ceiling
+    {
+        return Err(SettlementError::Quote("non-canonical deadlines".into()));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -265,19 +329,7 @@ pub fn verify_quote_event(
         ));
     }
     validate_leg_set(quote.gross_msat, &quote.legs)?;
-    if quote.payment_expires_at
-        != quote
-            .issued_at
-            .checked_add(PAYMENT_WINDOW_SECS)
-            .ok_or(SettlementError::Overflow)?
-        || quote.confirmation_expires_at
-            != quote
-                .issued_at
-                .checked_add(CONFIRMATION_WINDOW_SECS)
-                .ok_or(SettlementError::Overflow)?
-    {
-        return Err(SettlementError::Quote("non-canonical deadlines".into()));
-    }
+    validate_quote_deadlines(&quote)?;
     Ok(quote)
 }
 
@@ -462,6 +514,37 @@ impl SignedQuote {
         destination: &RefundDestination,
         legs: Vec<PaymentLeg>,
     ) -> Result<Self, SettlementError> {
+        Self::new_with_policy(
+            quote_id,
+            buyer_pubkey,
+            listing_event_id,
+            listing_coordinate,
+            processor_pubkey,
+            gross_msat,
+            issued_at,
+            destination,
+            legs,
+            &QuoteDeadlinePolicy::default(),
+        )
+    }
+
+    /// Builds a draft quote whose confirmation deadline starts at the policy
+    /// minimum; [`Self::activate_with_policy`] may stretch it to cover the
+    /// preflighted invoices.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_policy(
+        quote_id: String,
+        buyer_pubkey: String,
+        listing_event_id: String,
+        listing_coordinate: String,
+        processor_pubkey: String,
+        gross_msat: u64,
+        issued_at: u64,
+        destination: &RefundDestination,
+        legs: Vec<PaymentLeg>,
+        policy: &QuoteDeadlinePolicy,
+    ) -> Result<Self, SettlementError> {
+        policy.validate()?;
         validate_leg_set(gross_msat, &legs)?;
         validate_refund_destination(destination, &legs)?;
         Ok(Self {
@@ -474,10 +557,10 @@ impl SignedQuote {
             gross_msat,
             issued_at,
             payment_expires_at: issued_at
-                .checked_add(PAYMENT_WINDOW_SECS)
+                .checked_add(policy.payment_window_secs)
                 .ok_or(SettlementError::Overflow)?,
             confirmation_expires_at: issued_at
-                .checked_add(CONFIRMATION_WINDOW_SECS)
+                .checked_add(policy.min_confirmation_window_secs)
                 .ok_or(SettlementError::Overflow)?,
             refund_destination_commitment: destination_commitment(destination)?,
             legs,
@@ -486,11 +569,36 @@ impl SignedQuote {
         })
     }
 
+    /// Latest invoice expiry a processor using `policy` may accept for this
+    /// quote: `issued_at + max_confirmation_window_secs`.
+    pub fn max_invoice_expires_at(
+        &self,
+        policy: &QuoteDeadlinePolicy,
+    ) -> Result<u64, SettlementError> {
+        self.issued_at
+            .checked_add(policy.max_confirmation_window_secs)
+            .ok_or(SettlementError::Overflow)
+    }
+
     pub fn activate(
         &mut self,
         now: u64,
         attempts: &[InvoicePreflight],
     ) -> Result<(), SettlementError> {
+        self.activate_with_policy(now, attempts, &QuoteDeadlinePolicy::default())
+    }
+
+    /// Activates the quote and stretches the confirmation deadline to the
+    /// latest preflighted invoice expiry, so every disclosed invoice stays
+    /// payable for the whole quote lifetime. The deadline is fixed from here
+    /// on; replacement invoices must fit inside it.
+    pub fn activate_with_policy(
+        &mut self,
+        now: u64,
+        attempts: &[InvoicePreflight],
+        policy: &QuoteDeadlinePolicy,
+    ) -> Result<(), SettlementError> {
+        policy.validate()?;
         if !matches!(self.state, QuoteState::Draft | QuoteState::Preflighting)
             || now > self.payment_expires_at
         {
@@ -502,18 +610,24 @@ impl SignedQuote {
                 "every positive leg requires exactly one invoice".into(),
             ));
         }
+        let max_expiry = self.max_invoice_expires_at(policy)?;
+        let mut confirmation_expires_at = self.confirmation_expires_at;
         for leg in &self.legs {
             let attempt = by_leg
                 .get(leg.leg_id.as_str())
                 .ok_or_else(|| SettlementError::Preflight(leg.leg_id.clone()))?;
             if attempt.amount_msat != leg.amount_msat
                 || attempt.recipient_pubkey != leg.recipient_pubkey
-                || attempt.invoice_expires_at > self.confirmation_expires_at
+                || attempt.invoice_expires_at <= now
+                || attempt.invoice_expires_at > max_expiry
                 || attempt.payment_hash.len() != 64
             {
                 return Err(SettlementError::Preflight(leg.leg_id.clone()));
             }
+            confirmation_expires_at = confirmation_expires_at.max(attempt.invoice_expires_at);
         }
+        self.confirmation_expires_at = confirmation_expires_at;
+        validate_quote_deadlines(self)?;
         self.state = QuoteState::Active;
         Ok(())
     }

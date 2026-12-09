@@ -244,7 +244,8 @@ pub async fn create_quote_handler(
         .map_err(|error| ApiError::BadRequest(error.to_string()))?;
 
     let issued_at = clock.now_secs()?;
-    let mut quote = SignedQuote::new(
+    let deadlines = state.config.quote_deadlines;
+    let mut quote = SignedQuote::new_with_policy(
         body.purchase_id.clone(),
         buyer.to_hex(),
         listing.event.id.to_hex(),
@@ -254,9 +255,15 @@ pub async fn create_quote_handler(
         issued_at,
         &body.refund_destination,
         legs,
+        &deadlines,
     )
     .map_err(|error| ApiError::BadRequest(error.to_string()))?;
     quote.state = QuoteState::Preflighting;
+    // The confirmation deadline stretches to the latest invoice expiry at
+    // activation, so a preflight only has to fit the policy maximum.
+    let max_invoice_expires_at = quote
+        .max_invoice_expires_at(&deadlines)
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
     let mut preflights = Vec::new();
     let mut attempts = Vec::new();
     let mut encrypted_destinations = Vec::new();
@@ -275,7 +282,7 @@ pub async fn create_quote_handler(
                 quote_id: &quote.quote_id,
                 leg_id: &leg.leg_id,
             }),
-            quote.confirmation_expires_at,
+            max_invoice_expires_at,
             state.config.allow_insecure_lnurl,
         )
         .await
@@ -307,7 +314,7 @@ pub async fn create_quote_handler(
         ));
     }
     quote
-        .activate(issued_at, &preflights)
+        .activate_with_policy(issued_at, &preflights, &deadlines)
         .map_err(|error| ApiError::PaymentRequired(error.to_string()))?;
     let quote_plaintext = serde_json::to_string(&quote)
         .map_err(|error| ApiError::Internal(format!("quote serialization failed: {error}")))?;
@@ -979,7 +986,7 @@ pub async fn prepare_refund_handler(
         buyer,
         None,
         None,
-        now.saturating_add(86_400),
+        now.saturating_add(state.config.quote_deadlines.max_confirmation_window_secs),
         state.config.allow_insecure_lnurl,
     )
     .await

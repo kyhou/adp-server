@@ -150,7 +150,7 @@ pub async fn request_exact_invoice(
     recipient: PublicKey,
     zap_request: Option<&Event>,
     zap_context: Option<ZapRequestContext<'_>>,
-    confirmation_expires_at: u64,
+    max_expires_at: u64,
     allow_insecure_loopback: bool,
 ) -> Result<ExactInvoice, LnurlError> {
     let provenance = inspect_payment_destination(destination, allow_insecure_loopback).await?;
@@ -205,10 +205,15 @@ pub async fn request_exact_invoice(
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| LnurlError::InvalidInvoice("system clock before epoch".into()))?
         .as_secs();
-    if expires_at <= now || expires_at > confirmation_expires_at {
+    if expires_at <= now {
         return Err(LnurlError::InvalidInvoice(
-            "invoice expiry outside quote window".into(),
+            "invoice is already expired".into(),
         ));
+    }
+    if expires_at > max_expires_at {
+        return Err(LnurlError::InvalidInvoice(format!(
+            "wallet invoice lifetime too long: expires at {expires_at}, processor accepts up to {max_expires_at}"
+        )));
     }
     Ok(ExactInvoice {
         provenance,
