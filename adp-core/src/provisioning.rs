@@ -5,7 +5,10 @@ use nostr::{Event, EventBuilder, EventId, Kind, PublicKey, Tag, Timestamp};
 use crate::{AdpError, ChainResolutionError};
 
 pub const ATTESTATION_KIND: u16 = 30404;
-pub const AUTHORIZATION_KIND: u16 = 30406;
+/// Regular kind (1000-9999): every lifecycle event, including the root, must
+/// remain retrievable. `30406` was in the addressable range, where relays keep
+/// only the newest event per `d`, so a cancellation erased its root.
+pub const AUTHORIZATION_KIND: u16 = 1035;
 pub const ACCEPTANCE_KIND: u16 = AUTHORIZATION_KIND;
 
 pub const CAPABILITY_ISSUE_RECEIPT: &str = "issue_receipt";

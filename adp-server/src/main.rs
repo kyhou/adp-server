@@ -18,9 +18,12 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let config = Config::from_env();
-    if config.relays.len() < 2 {
-        anyhow::bail!("ADP_RELAYS must configure at least 2 relays for ADP-01 listing freshness");
-    }
+    let min_replica_operators = adp_server::config::parse_min_replica_operators(
+        std::env::var("ADP_FRESHNESS_MIN_REPLICA_OPERATORS")
+            .ok()
+            .as_deref(),
+    )
+    .map_err(|e| anyhow::anyhow!(e))?;
 
     tokio::fs::create_dir_all(&config.files_dir).await?;
     if let Some(parent) = std::path::Path::new(&config.db_path).parent() {
@@ -41,7 +44,16 @@ async fn main() -> anyhow::Result<()> {
         &config.relays,
         config.server_url.clone(),
     )
-    .await?;
+    .await?
+    .with_min_replica_operators(min_replica_operators);
+    // Freshness needs replicas from independent operators; URLs of one
+    // operator (same host, address or domain) count once.
+    let operators = relay.configured_operator_count();
+    if operators < min_replica_operators {
+        anyhow::bail!(
+            "ADP_RELAYS has {operators} independent relay operator(s); listing freshness needs at least {min_replica_operators}. Add relays run by different operators."
+        );
+    }
     // ADP-01 §Relay selection (gap S8). Off by default: only operator-approved
     // relays are used. See docs/outbound-relay-policy.md before enabling.
     let relay = match std::env::var("ADP_PUBLISHER_RELAYS").as_deref() {

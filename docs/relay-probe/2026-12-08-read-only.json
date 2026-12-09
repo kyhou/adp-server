@@ -1,0 +1,1583 @@
+{
+  "format": "adp-relay-probe/1",
+  "generated_at": "2026-12-08T23:30:47Z",
+  "options": {
+    "relays": [
+      "wss://relay.ditto.pub",
+      "wss://relay.wisp.talk",
+      "wss://nostr.mom",
+      "wss://nos.lol",
+      "wss://nostr.bitcoiner.social",
+      "wss://relay.arcadestr.com",
+      "wss://relay.primal.net",
+      "wss://nostr.oxtr.dev",
+      "wss://relay.damus.io"
+    ],
+    "kinds": [
+      30402,
+      30403,
+      30404,
+      1035,
+      1020,
+      1030,
+      1031,
+      10002
+    ],
+    "author": null,
+    "coordinates": [
+      "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b"
+    ],
+    "monitor_relays": [],
+    "timeout_ms": 8000,
+    "publish": false,
+    "test_pubkey": null
+  },
+  "relays": [
+    {
+      "url": "wss://relay.ditto.pub",
+      "nip11": {
+        "status": "ok",
+        "error": null,
+        "software": "https://gitworkshop.dev/soapbox.pub/ditto-relay",
+        "version": "2.5.2",
+        "supported_nips": [
+          1,
+          9,
+          11,
+          40,
+          42,
+          45,
+          50,
+          62,
+          70,
+          77
+        ],
+        "limitation": {
+          "auth_required": false,
+          "payment_required": false,
+          "restricted_writes": null,
+          "max_limit": 1000,
+          "max_message_length": 4000000,
+          "max_subscriptions": 20,
+          "created_at_lower_limit": null,
+          "created_at_upper_limit": 900
+        }
+      },
+      "connect": {
+        "reachable": true,
+        "latency_ms": 643,
+        "error": null
+      },
+      "kinds": [
+        {
+          "kind": 30402,
+          "label": "listing",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 13,
+          "invalid_events": 0,
+          "latency_ms": 217,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30403,
+          "label": "server announcement",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 4,
+          "invalid_events": 0,
+          "latency_ms": 217,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30404,
+          "label": "provisioning attestation",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 16,
+          "invalid_events": 0,
+          "latency_ms": 229,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1035,
+          "label": "fulfillment authorization",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 190,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1020,
+          "label": "receipt",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 4,
+          "distinct_authors": 3,
+          "invalid_events": 0,
+          "latency_ms": 238,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1030,
+          "label": "entitlement grant (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 218,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1031,
+          "label": "campaign (experimental)",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 4,
+          "distinct_authors": 3,
+          "invalid_events": 0,
+          "latency_ms": 201,
+          "auth_challenge": false
+        },
+        {
+          "kind": 10002,
+          "label": "relay list",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 20,
+          "invalid_events": 0,
+          "latency_ms": 202,
+          "auth_challenge": false
+        }
+      ],
+      "coordinates": [
+        {
+          "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "newest": {
+            "created_at": 1796611980,
+            "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+          }
+        }
+      ],
+      "publication": null,
+      "nip66": [],
+      "nip66_source": "none",
+      "notices": [],
+      "auth_challenge": false,
+      "capability_sources": [
+        "nip11",
+        "query"
+      ],
+      "capabilities": {
+        "1020": "queryable",
+        "1030": "queryable",
+        "1031": "queryable",
+        "1035": "queryable",
+        "10002": "queryable",
+        "30402": "queryable",
+        "30403": "queryable",
+        "30404": "queryable"
+      }
+    },
+    {
+      "url": "wss://relay.wisp.talk",
+      "nip11": {
+        "status": "ok",
+        "error": null,
+        "software": "git+https://github.com/hoytech/strfry.git",
+        "version": "1.1.0-22-g3f0deb4",
+        "supported_nips": [
+          1,
+          2,
+          4,
+          9,
+          11,
+          28,
+          40,
+          45,
+          70,
+          77
+        ],
+        "limitation": {
+          "auth_required": null,
+          "payment_required": null,
+          "restricted_writes": null,
+          "max_limit": 500,
+          "max_message_length": 131072,
+          "max_subscriptions": 200,
+          "created_at_lower_limit": null,
+          "created_at_upper_limit": null
+        }
+      },
+      "connect": {
+        "reachable": true,
+        "latency_ms": 1042,
+        "error": null
+      },
+      "kinds": [
+        {
+          "kind": 30402,
+          "label": "listing",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 7,
+          "invalid_events": 0,
+          "latency_ms": 660,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30403,
+          "label": "server announcement",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 465,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30404,
+          "label": "provisioning attestation",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 474,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1035,
+          "label": "fulfillment authorization",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 475,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1020,
+          "label": "receipt",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 478,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1030,
+          "label": "entitlement grant (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 476,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1031,
+          "label": "campaign (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 474,
+          "auth_challenge": false
+        },
+        {
+          "kind": 10002,
+          "label": "relay list",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 20,
+          "invalid_events": 0,
+          "latency_ms": 695,
+          "auth_challenge": false
+        }
+      ],
+      "coordinates": [
+        {
+          "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "newest": {
+            "created_at": 1796611980,
+            "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+          }
+        }
+      ],
+      "publication": null,
+      "nip66": [],
+      "nip66_source": "none",
+      "notices": [],
+      "auth_challenge": false,
+      "capability_sources": [
+        "nip11",
+        "query"
+      ],
+      "capabilities": {
+        "1020": "queryable",
+        "1030": "queryable",
+        "1031": "queryable",
+        "1035": "queryable",
+        "10002": "queryable",
+        "30402": "queryable",
+        "30403": "queryable",
+        "30404": "queryable"
+      }
+    },
+    {
+      "url": "wss://nostr.mom",
+      "nip11": {
+        "status": "unknown",
+        "error": "request failed: error sending request for url (https://nostr.mom/)",
+        "software": null,
+        "version": null,
+        "supported_nips": null,
+        "limitation": null
+      },
+      "connect": {
+        "reachable": false,
+        "latency_ms": null,
+        "error": "connect timed out"
+      },
+      "kinds": [
+        {
+          "kind": 30402,
+          "label": "listing",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30403,
+          "label": "server announcement",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30404,
+          "label": "provisioning attestation",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1035,
+          "label": "fulfillment authorization",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1020,
+          "label": "receipt",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1030,
+          "label": "entitlement grant (experimental)",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1031,
+          "label": "campaign (experimental)",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 10002,
+          "label": "relay list",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        }
+      ],
+      "coordinates": [
+        {
+          "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "newest": null
+        }
+      ],
+      "publication": null,
+      "nip66": [],
+      "nip66_source": "none",
+      "notices": [],
+      "auth_challenge": false,
+      "capability_sources": [
+        "none"
+      ],
+      "capabilities": {
+        "1020": "unreachable",
+        "1030": "unreachable",
+        "1031": "unreachable",
+        "1035": "unreachable",
+        "10002": "unreachable",
+        "30402": "unreachable",
+        "30403": "unreachable",
+        "30404": "unreachable"
+      }
+    },
+    {
+      "url": "wss://nos.lol",
+      "nip11": {
+        "status": "unknown",
+        "error": "request failed: error sending request for url (https://nos.lol/)",
+        "software": null,
+        "version": null,
+        "supported_nips": null,
+        "limitation": null
+      },
+      "connect": {
+        "reachable": false,
+        "latency_ms": null,
+        "error": "connect timed out"
+      },
+      "kinds": [
+        {
+          "kind": 30402,
+          "label": "listing",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30403,
+          "label": "server announcement",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30404,
+          "label": "provisioning attestation",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1035,
+          "label": "fulfillment authorization",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1020,
+          "label": "receipt",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1030,
+          "label": "entitlement grant (experimental)",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1031,
+          "label": "campaign (experimental)",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 10002,
+          "label": "relay list",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        }
+      ],
+      "coordinates": [
+        {
+          "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "newest": null
+        }
+      ],
+      "publication": null,
+      "nip66": [],
+      "nip66_source": "none",
+      "notices": [],
+      "auth_challenge": false,
+      "capability_sources": [
+        "none"
+      ],
+      "capabilities": {
+        "1020": "unreachable",
+        "1030": "unreachable",
+        "1031": "unreachable",
+        "1035": "unreachable",
+        "10002": "unreachable",
+        "30402": "unreachable",
+        "30403": "unreachable",
+        "30404": "unreachable"
+      }
+    },
+    {
+      "url": "wss://nostr.bitcoiner.social",
+      "nip11": {
+        "status": "ok",
+        "error": null,
+        "software": "git+https://github.com/hoytech/strfry.git",
+        "version": "1.1.3",
+        "supported_nips": [
+          1,
+          2,
+          4,
+          9,
+          11,
+          28,
+          40,
+          45,
+          70,
+          77
+        ],
+        "limitation": {
+          "auth_required": null,
+          "payment_required": null,
+          "restricted_writes": null,
+          "max_limit": 500,
+          "max_message_length": 131072,
+          "max_subscriptions": 20,
+          "created_at_lower_limit": null,
+          "created_at_upper_limit": null
+        }
+      },
+      "connect": {
+        "reachable": true,
+        "latency_ms": 848,
+        "error": null
+      },
+      "kinds": [
+        {
+          "kind": 30402,
+          "label": "listing",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 10,
+          "invalid_events": 0,
+          "latency_ms": 426,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30403,
+          "label": "server announcement",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "distinct_authors": 1,
+          "invalid_events": 0,
+          "latency_ms": 441,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30404,
+          "label": "provisioning attestation",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "distinct_authors": 1,
+          "invalid_events": 0,
+          "latency_ms": 440,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1035,
+          "label": "fulfillment authorization",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 439,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1020,
+          "label": "receipt",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 439,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1030,
+          "label": "entitlement grant (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 441,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1031,
+          "label": "campaign (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 441,
+          "auth_challenge": false
+        },
+        {
+          "kind": 10002,
+          "label": "relay list",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 20,
+          "invalid_events": 0,
+          "latency_ms": 641,
+          "auth_challenge": false
+        }
+      ],
+      "coordinates": [
+        {
+          "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "newest": {
+            "created_at": 1796611980,
+            "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+          }
+        }
+      ],
+      "publication": null,
+      "nip66": [],
+      "nip66_source": "none",
+      "notices": [],
+      "auth_challenge": false,
+      "capability_sources": [
+        "nip11",
+        "query"
+      ],
+      "capabilities": {
+        "1020": "queryable",
+        "1030": "queryable",
+        "1031": "queryable",
+        "1035": "queryable",
+        "10002": "queryable",
+        "30402": "queryable",
+        "30403": "queryable",
+        "30404": "queryable"
+      }
+    },
+    {
+      "url": "wss://relay.arcadestr.com",
+      "nip11": {
+        "status": "ok",
+        "error": null,
+        "software": "git+https://github.com/hoytech/strfry.git",
+        "version": "1.0.4",
+        "supported_nips": [
+          1,
+          2,
+          4,
+          9,
+          11,
+          22,
+          28,
+          40,
+          70,
+          77
+        ],
+        "limitation": {
+          "auth_required": null,
+          "payment_required": null,
+          "restricted_writes": null,
+          "max_limit": 500,
+          "max_message_length": 131072,
+          "max_subscriptions": 200,
+          "created_at_lower_limit": null,
+          "created_at_upper_limit": null
+        }
+      },
+      "connect": {
+        "reachable": true,
+        "latency_ms": 127,
+        "error": null
+      },
+      "kinds": [
+        {
+          "kind": 30402,
+          "label": "listing",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "distinct_authors": 1,
+          "invalid_events": 0,
+          "latency_ms": 18,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30403,
+          "label": "server announcement",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "distinct_authors": 1,
+          "invalid_events": 0,
+          "latency_ms": 74,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30404,
+          "label": "provisioning attestation",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "distinct_authors": 1,
+          "invalid_events": 0,
+          "latency_ms": 73,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1035,
+          "label": "fulfillment authorization",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 73,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1020,
+          "label": "receipt",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 73,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1030,
+          "label": "entitlement grant (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 72,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1031,
+          "label": "campaign (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 72,
+          "auth_challenge": false
+        },
+        {
+          "kind": 10002,
+          "label": "relay list",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 7,
+          "distinct_authors": 7,
+          "invalid_events": 0,
+          "latency_ms": 75,
+          "auth_challenge": false
+        }
+      ],
+      "coordinates": [
+        {
+          "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "newest": {
+            "created_at": 1796611980,
+            "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+          }
+        }
+      ],
+      "publication": null,
+      "nip66": [],
+      "nip66_source": "none",
+      "notices": [],
+      "auth_challenge": false,
+      "capability_sources": [
+        "nip11",
+        "query"
+      ],
+      "capabilities": {
+        "1020": "queryable",
+        "1030": "queryable",
+        "1031": "queryable",
+        "1035": "queryable",
+        "10002": "queryable",
+        "30402": "queryable",
+        "30403": "queryable",
+        "30404": "queryable"
+      }
+    },
+    {
+      "url": "wss://relay.primal.net",
+      "nip11": {
+        "status": "ok",
+        "error": null,
+        "software": "git+https://github.com/hoytech/strfry.git",
+        "version": "1.1.3",
+        "supported_nips": [
+          1,
+          2,
+          4,
+          9,
+          11,
+          28,
+          40,
+          45,
+          70
+        ],
+        "limitation": {
+          "auth_required": null,
+          "payment_required": null,
+          "restricted_writes": null,
+          "max_limit": 500,
+          "max_message_length": 1000000,
+          "max_subscriptions": 20,
+          "created_at_lower_limit": null,
+          "created_at_upper_limit": null
+        }
+      },
+      "connect": {
+        "reachable": true,
+        "latency_ms": 775,
+        "error": null
+      },
+      "kinds": [
+        {
+          "kind": 30402,
+          "label": "listing",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 9,
+          "invalid_events": 0,
+          "latency_ms": 439,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30403,
+          "label": "server announcement",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 4,
+          "invalid_events": 0,
+          "latency_ms": 239,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30404,
+          "label": "provisioning attestation",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 19,
+          "distinct_authors": 15,
+          "invalid_events": 0,
+          "latency_ms": 238,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1035,
+          "label": "fulfillment authorization",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 228,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1020,
+          "label": "receipt",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 235,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1030,
+          "label": "entitlement grant (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 229,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1031,
+          "label": "campaign (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 234,
+          "auth_challenge": false
+        },
+        {
+          "kind": 10002,
+          "label": "relay list",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 20,
+          "invalid_events": 0,
+          "latency_ms": 238,
+          "auth_challenge": false
+        }
+      ],
+      "coordinates": [
+        {
+          "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "newest": {
+            "created_at": 1796611980,
+            "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+          }
+        }
+      ],
+      "publication": null,
+      "nip66": [],
+      "nip66_source": "none",
+      "notices": [],
+      "auth_challenge": false,
+      "capability_sources": [
+        "nip11",
+        "query"
+      ],
+      "capabilities": {
+        "1020": "queryable",
+        "1030": "queryable",
+        "1031": "queryable",
+        "1035": "queryable",
+        "10002": "queryable",
+        "30402": "queryable",
+        "30403": "queryable",
+        "30404": "queryable"
+      }
+    },
+    {
+      "url": "wss://nostr.oxtr.dev",
+      "nip11": {
+        "status": "unknown",
+        "error": "http status 502 Bad Gateway",
+        "software": null,
+        "version": null,
+        "supported_nips": null,
+        "limitation": null
+      },
+      "connect": {
+        "reachable": false,
+        "latency_ms": null,
+        "error": "connect failed: HTTP error: 502 Bad Gateway"
+      },
+      "kinds": [
+        {
+          "kind": 30402,
+          "label": "listing",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30403,
+          "label": "server announcement",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30404,
+          "label": "provisioning attestation",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1035,
+          "label": "fulfillment authorization",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1020,
+          "label": "receipt",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1030,
+          "label": "entitlement grant (experimental)",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1031,
+          "label": "campaign (experimental)",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        },
+        {
+          "kind": 10002,
+          "label": "relay list",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 0,
+          "auth_challenge": false
+        }
+      ],
+      "coordinates": [
+        {
+          "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+          "status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "event_count": 0,
+          "newest": null
+        }
+      ],
+      "publication": null,
+      "nip66": [],
+      "nip66_source": "none",
+      "notices": [],
+      "auth_challenge": false,
+      "capability_sources": [
+        "none"
+      ],
+      "capabilities": {
+        "1020": "unreachable",
+        "1030": "unreachable",
+        "1031": "unreachable",
+        "1035": "unreachable",
+        "10002": "unreachable",
+        "30402": "unreachable",
+        "30403": "unreachable",
+        "30404": "unreachable"
+      }
+    },
+    {
+      "url": "wss://relay.damus.io",
+      "nip11": {
+        "status": "ok",
+        "error": null,
+        "software": "git+https://github.com/hoytech/strfry.git",
+        "version": "1.1.0-158-gb705403ddf49",
+        "supported_nips": [
+          1,
+          2,
+          4,
+          9,
+          11,
+          28,
+          40,
+          45,
+          59,
+          70
+        ],
+        "limitation": {
+          "auth_required": null,
+          "payment_required": null,
+          "restricted_writes": null,
+          "max_limit": 500,
+          "max_message_length": 1000000,
+          "max_subscriptions": 200,
+          "created_at_lower_limit": null,
+          "created_at_upper_limit": null
+        }
+      },
+      "connect": {
+        "reachable": true,
+        "latency_ms": 776,
+        "error": null
+      },
+      "kinds": [
+        {
+          "kind": 30402,
+          "label": "listing",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 13,
+          "invalid_events": 0,
+          "latency_ms": 237,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30403,
+          "label": "server announcement",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 3,
+          "invalid_events": 0,
+          "latency_ms": 266,
+          "auth_challenge": false
+        },
+        {
+          "kind": 30404,
+          "label": "provisioning attestation",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 19,
+          "distinct_authors": 14,
+          "invalid_events": 0,
+          "latency_ms": 289,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1035,
+          "label": "fulfillment authorization",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 224,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1020,
+          "label": "receipt",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 2,
+          "distinct_authors": 2,
+          "invalid_events": 0,
+          "latency_ms": 218,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1030,
+          "label": "entitlement grant (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 254,
+          "auth_challenge": false
+        },
+        {
+          "kind": 1031,
+          "label": "campaign (experimental)",
+          "status": {
+            "state": "completed_empty"
+          },
+          "event_count": 0,
+          "distinct_authors": 0,
+          "invalid_events": 0,
+          "latency_ms": 233,
+          "auth_challenge": false
+        },
+        {
+          "kind": 10002,
+          "label": "relay list",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 20,
+          "distinct_authors": 20,
+          "invalid_events": 0,
+          "latency_ms": 229,
+          "auth_challenge": false
+        }
+      ],
+      "coordinates": [
+        {
+          "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+          "status": {
+            "state": "completed_with_events"
+          },
+          "event_count": 1,
+          "newest": {
+            "created_at": 1796611980,
+            "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+          }
+        }
+      ],
+      "publication": null,
+      "nip66": [],
+      "nip66_source": "none",
+      "notices": [],
+      "auth_challenge": false,
+      "capability_sources": [
+        "nip11",
+        "query"
+      ],
+      "capabilities": {
+        "1020": "queryable",
+        "1030": "queryable",
+        "1031": "queryable",
+        "1035": "queryable",
+        "10002": "queryable",
+        "30402": "queryable",
+        "30403": "queryable",
+        "30404": "queryable"
+      }
+    }
+  ],
+  "coordinate_comparison": [
+    {
+      "coordinate": "30402:660079b23fc2c67c2eca687d78e5f0e553e45be8355bfdaa3ea7f5cd16ece5f5:837e122b-ab97-4cc9-a857-7ed0b3a4ba4b",
+      "newest": {
+        "created_at": 1796611980,
+        "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+      },
+      "conflict": false,
+      "conflicting_ids": [],
+      "divergent": false,
+      "relays": [
+        {
+          "url": "wss://relay.ditto.pub",
+          "state": "current",
+          "query_status": {
+            "state": "completed_with_events"
+          },
+          "created_at": 1796611980,
+          "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+        },
+        {
+          "url": "wss://relay.wisp.talk",
+          "state": "current",
+          "query_status": {
+            "state": "completed_with_events"
+          },
+          "created_at": 1796611980,
+          "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+        },
+        {
+          "url": "wss://nostr.mom",
+          "state": "query_failed(not_attempted(unreachable))",
+          "query_status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "created_at": null,
+          "id": null
+        },
+        {
+          "url": "wss://nos.lol",
+          "state": "query_failed(not_attempted(unreachable))",
+          "query_status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "created_at": null,
+          "id": null
+        },
+        {
+          "url": "wss://nostr.bitcoiner.social",
+          "state": "current",
+          "query_status": {
+            "state": "completed_with_events"
+          },
+          "created_at": 1796611980,
+          "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+        },
+        {
+          "url": "wss://relay.arcadestr.com",
+          "state": "current",
+          "query_status": {
+            "state": "completed_with_events"
+          },
+          "created_at": 1796611980,
+          "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+        },
+        {
+          "url": "wss://relay.primal.net",
+          "state": "current",
+          "query_status": {
+            "state": "completed_with_events"
+          },
+          "created_at": 1796611980,
+          "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+        },
+        {
+          "url": "wss://nostr.oxtr.dev",
+          "state": "query_failed(not_attempted(unreachable))",
+          "query_status": {
+            "state": "not_attempted",
+            "reason": "unreachable"
+          },
+          "created_at": null,
+          "id": null
+        },
+        {
+          "url": "wss://relay.damus.io",
+          "state": "current",
+          "query_status": {
+            "state": "completed_with_events"
+          },
+          "created_at": 1796611980,
+          "id": "d53016abc446cc057ee4be133ccd8f3b504858a0ee2068f1f1bc289ebc43f7ec"
+        }
+      ]
+    }
+  ]
+}

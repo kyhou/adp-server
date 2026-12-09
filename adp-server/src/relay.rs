@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -54,6 +54,18 @@ struct RelayQueryFailure {
 }
 
 impl RelayQueryFailure {
+    /// The evidence outcome for this failure (`crate::freshness`).
+    fn outcome(&self) -> crate::freshness::RelayOutcome {
+        use crate::freshness::RelayOutcome;
+        let detail = self.detail.clone().unwrap_or_default();
+        match self.reason {
+            RelayQueryFailureReason::Timeout => RelayOutcome::TimedOut,
+            RelayQueryFailureReason::Closed => RelayOutcome::from_closed(&detail),
+            RelayQueryFailureReason::DisconnectedOrShutdown => RelayOutcome::Disconnected,
+            _ => RelayOutcome::Failed(format!("{:?} {detail}", self.reason)),
+        }
+    }
+
     fn new(relay_url: &RelayUrl, reason: RelayQueryFailureReason) -> Self {
         Self {
             relay_url: relay_url.clone(),
@@ -255,6 +267,9 @@ pub struct RelayClient {
     /// Publisher-preferred relays (gap S8). `None` keeps the operator-approved
     /// relays only, which is the default.
     publisher_relays: Option<Arc<crate::publisher_relays::PublisherRelays>>,
+    /// Resolved addresses of configured relays, for operator grouping.
+    configured_addresses: Arc<Vec<(String, Vec<std::net::IpAddr>)>>,
+    freshness_policy: crate::freshness::FreshnessPolicy,
 }
 
 pub type RelayResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -359,6 +374,30 @@ pub trait Relay: Send + Sync {
         self.lookup_listing(developer_pubkey, d_tag).await
     }
 
+    /// The current listing with the policy's full verdict, for routes that
+    /// report specific errors. Test relays without evidence fall back to
+    /// `lookup_current_listing`.
+    async fn current_listing(
+        &self,
+        developer_pubkey: PublicKey,
+        d_tag: &str,
+    ) -> crate::freshness::ListingFreshness {
+        use crate::freshness::{EvidenceShortfall, ListingFreshness};
+        match self.lookup_current_listing(developer_pubkey, d_tag).await {
+            RelayLookup::Found(event) => ListingFreshness::Current {
+                event: Box::new(event),
+                replica_operators: Vec::new(),
+            },
+            RelayLookup::ConfirmedAbsent { .. } => ListingFreshness::NotFound,
+            RelayLookup::Unavailable {
+                successful_relays,
+                failed_relays,
+            } => ListingFreshness::Unavailable(EvidenceShortfall::NoRelayAnswered {
+                asked: successful_relays + failed_relays,
+            }),
+        }
+    }
+
     async fn lookup_campaigns(&self, _game_coordinate: &str) -> RelayLookup<Vec<Event>> {
         RelayLookup::Unavailable {
             successful_relays: 0,
@@ -451,13 +490,44 @@ impl RelayClient {
             relay_urls.insert(RelayUrl::parse(relay).expect("add_relay validated relay URL"));
         }
         client.connect().await;
+        let relay_urls = relay_urls.into_iter().collect::<Vec<_>>();
+        let mut configured_addresses = Vec::new();
+        for url in &relay_urls {
+            let url = url.to_string();
+            let addresses = crate::freshness::resolve_for_grouping(&url).await;
+            configured_addresses.push((url, addresses));
+        }
         Ok(Self {
             client,
-            relay_urls: relay_urls.into_iter().collect(),
+            relay_urls,
             server_url,
             fetch_timeout,
             publisher_relays: None,
+            configured_addresses: Arc::new(configured_addresses),
+            freshness_policy: crate::freshness::FreshnessPolicy::STANDARD,
         })
+    }
+
+    /// Raises the freshness policy (`ADP_FRESHNESS_MIN_REPLICA_OPERATORS`).
+    /// Values below the floor are ignored.
+    pub fn with_min_replica_operators(mut self, min_replica_operators: usize) -> Self {
+        self.freshness_policy = self.freshness_policy.tightened(min_replica_operators);
+        self
+    }
+
+    /// Distinct operator groups among the configured relays.
+    pub fn configured_operator_count(&self) -> usize {
+        crate::freshness::group_operators(
+            &self.configured_addresses,
+            crate::freshness::KNOWN_SHARED_OPERATORS,
+        )
+        .into_values()
+        .collect::<BTreeSet<_>>()
+        .len()
+    }
+
+    pub fn freshness_policy(&self) -> crate::freshness::FreshnessPolicy {
+        self.freshness_policy
     }
 
     /// Also reads listings from each publisher's NIP-65 write relays, under the
@@ -472,73 +542,152 @@ impl RelayClient {
         self
     }
 
-    /// Events matching `filter` on `publisher`'s preferred relays. Empty when
-    /// the feature is disabled or nothing usable answers.
-    async fn publisher_relay_events(&self, publisher: PublicKey, filter: Filter) -> Vec<Event> {
+    /// Observations of `publisher`'s declared write relays for `filter`, and
+    /// the declared list itself. `(None, [])` when the feature is disabled or
+    /// no usable list exists. Declared relays that are also configured are not
+    /// queried twice: the caller marks the configured observation instead.
+    /// Declared relays that cannot be reached are recorded as unreachable.
+    async fn publisher_relay_observations(
+        &self,
+        publisher: PublicKey,
+        filter: Filter,
+    ) -> (Option<Vec<String>>, Vec<crate::freshness::RelayObservation>) {
+        use crate::freshness::{RelayObservation, RelayOutcome, RelayRoles};
         use crate::publisher_relays::{publisher_write_relays, CONNECT_TIMEOUT, RELAY_LIST_KIND};
         let Some(preferred) = &self.publisher_relays else {
-            return Vec::new();
+            return (None, Vec::new());
         };
         let relays = match preferred.cached_list(&publisher) {
             Some(relays) => relays,
             None => {
                 // The relay list itself is read from configured relays only.
-                let (events, _, _) = self
-                    .query_relays(
+                let observations = self
+                    .observe_relays(
                         Filter::new()
                             .kind(Kind::Custom(RELAY_LIST_KIND))
                             .author(publisher),
                     )
                     .await;
+                let events = observations
+                    .into_iter()
+                    .filter(|o| o.outcome.is_completed())
+                    .flat_map(|o| o.events)
+                    .collect::<Vec<_>>();
                 let relays = publisher_write_relays(&events, publisher);
                 preferred.cache_list(publisher, relays.clone());
                 relays
             }
         };
+        if relays.is_empty() {
+            return (None, Vec::new());
+        }
+        let declared = relays.iter().map(ToString::to_string).collect::<Vec<_>>();
         let relays = relays
             .into_iter()
             .filter(|relay| !self.relay_urls.contains(relay))
             .collect::<Vec<_>>();
-        if relays.is_empty() {
-            return Vec::new();
-        }
         preferred.ensure(&relays).await;
         let client = preferred.client();
+        let deadline = self.fetch_timeout.min(CONNECT_TIMEOUT);
         let mut queries = Vec::new();
         for relay_url in relays {
-            let connected = client
-                .relay(relay_url.clone())
-                .await
-                .is_ok_and(|relay| relay.is_connected());
-            if connected {
-                queries.push(Self::query_relay(
-                    client.clone(),
-                    relay_url,
-                    filter.clone(),
-                    self.fetch_timeout.min(CONNECT_TIMEOUT),
-                ));
-            }
+            let client = client.clone();
+            let filter = filter.clone();
+            queries.push(async move {
+                let started = std::time::Instant::now();
+                let connected = client
+                    .relay(relay_url.clone())
+                    .await
+                    .is_ok_and(|relay| relay.is_connected());
+                let (outcome, events) = if connected {
+                    let (events, result) =
+                        Self::query_relay(client, relay_url.clone(), filter, deadline).await;
+                    (
+                        result
+                            .map(|()| RelayOutcome::Completed)
+                            .unwrap_or_else(|failure| failure.outcome()),
+                        events,
+                    )
+                } else {
+                    (RelayOutcome::Unreachable, Vec::new())
+                };
+                RelayObservation {
+                    url: relay_url.to_string(),
+                    operator: String::new(),
+                    roles: RelayRoles::PUBLISHER,
+                    outcome,
+                    events,
+                    elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                }
+            });
         }
-        futures_util::future::join_all(queries)
-            .await
-            .into_iter()
-            .filter_map(Result::ok)
-            .flatten()
-            .collect()
+        (
+            Some(declared),
+            futures_util::future::join_all(queries).await,
+        )
     }
 
-    /// Queries configured relays and, when enabled, the publisher's preferred
-    /// relays concurrently. Counts come from configured relays only.
+    /// Evidence for a listing query: configured relays (trusted) plus, when
+    /// enabled, the publisher's declared write relays, grouped by operator.
+    pub async fn listing_evidence(
+        &self,
+        developer_pubkey: PublicKey,
+        filter: Filter,
+    ) -> crate::freshness::RelayEvidence {
+        let (mut observations, (declared, publisher)) = tokio::join!(
+            self.observe_relays(filter.clone()),
+            self.publisher_relay_observations(developer_pubkey, filter),
+        );
+        if let Some(declared) = &declared {
+            for observation in &mut observations {
+                if declared.contains(&observation.url) {
+                    observation.roles.publisher_write = true;
+                }
+            }
+        }
+        let mut addresses = self.configured_addresses.as_ref().clone();
+        for observation in &publisher {
+            addresses.push((
+                observation.url.clone(),
+                crate::freshness::resolve_for_grouping(&observation.url).await,
+            ));
+        }
+        observations.extend(publisher);
+        let groups =
+            crate::freshness::group_operators(&addresses, crate::freshness::KNOWN_SHARED_OPERATORS);
+        for observation in &mut observations {
+            if let Some(group) = groups.get(&observation.url) {
+                observation.operator = group.clone();
+            }
+        }
+        crate::freshness::RelayEvidence {
+            observations,
+            publisher_relays: declared,
+        }
+    }
+
+    /// Candidate events and completion counts for a listing query. Counts are
+    /// distinct operator groups among configured relays only.
     async fn query_listing(
         &self,
         developer_pubkey: PublicKey,
         filter: Filter,
     ) -> (Vec<Event>, usize, usize) {
-        let ((mut events, successful, failed), preferred) = tokio::join!(
-            self.query_relays(filter.clone()),
-            self.publisher_relay_events(developer_pubkey, filter),
-        );
-        events.extend(preferred);
+        let evidence = self.listing_evidence(developer_pubkey, filter).await;
+        let successful = crate::freshness::completed_operator_count(&evidence);
+        let failed = evidence
+            .observations
+            .iter()
+            .filter(|o| o.roles.trusted && !o.outcome.is_completed())
+            .count();
+        // Existence (ADP-01 §Positive evidence) selects among completed
+        // responses; the freshness path also weighs incomplete ones.
+        let events = evidence
+            .observations
+            .into_iter()
+            .filter(|o| o.outcome.is_completed())
+            .flat_map(|o| o.events)
+            .collect();
         (events, successful, failed)
     }
 
@@ -551,18 +700,31 @@ impl RelayClient {
         relay_url: RelayUrl,
         filter: Filter,
         fetch_timeout: Duration,
-    ) -> Result<Vec<Event>, RelayQueryFailure> {
-        let relay = client.relay(relay_url.clone()).await.map_err(|error| {
-            RelayQueryFailure::with_detail(&relay_url, RelayQueryFailureReason::Subscribe, error)
-        })?;
+    ) -> (Vec<Event>, Result<(), RelayQueryFailure>) {
+        let relay = match client.relay(relay_url.clone()).await {
+            Ok(relay) => relay,
+            Err(error) => {
+                return (
+                    Vec::new(),
+                    Err(RelayQueryFailure::with_detail(
+                        &relay_url,
+                        RelayQueryFailureReason::Subscribe,
+                        error,
+                    )),
+                )
+            }
+        };
         if !relay.is_connected() {
             relay.wait_for_connection(fetch_timeout).await;
         }
         if !relay.is_connected() {
-            return Err(RelayQueryFailure::new(
-                &relay_url,
-                RelayQueryFailureReason::DisconnectedOrShutdown,
-            ));
+            return (
+                Vec::new(),
+                Err(RelayQueryFailure::new(
+                    &relay_url,
+                    RelayQueryFailureReason::DisconnectedOrShutdown,
+                )),
+            );
         }
 
         // nostr-relay-pool 0.44.1's fetch streams end with Ok on timeout or
@@ -590,12 +752,14 @@ impl RelayClient {
                     "Failed subscription cleanup also failed"
                 );
             }
-            return Err(failure);
+            return (Vec::new(), Err(failure));
         }
 
+        // Events delivered before a failure are kept as candidates; only EOSE
+        // makes the answer complete.
+        let mut events = Vec::new();
         let result =
             tokio::time::timeout(fetch_timeout, async {
-                let mut events = Vec::new();
                 let mut serialized_bytes = 0usize;
                 loop {
                     match notifications.recv().await {
@@ -625,7 +789,7 @@ impl RelayClient {
                             RelayMessage::EndOfStoredEvents(eose_subscription_id)
                                 if eose_subscription_id.as_ref() == &subscription_id =>
                             {
-                                return Ok(events);
+                                return Ok(());
                             }
                             RelayMessage::Closed {
                                 subscription_id: closed_subscription_id,
@@ -683,7 +847,7 @@ impl RelayClient {
         };
 
         let unsubscribe_failure = cleanup.finish(&relay_url).await;
-        match (result, unsubscribe_failure) {
+        let result = match (result, unsubscribe_failure) {
             (Ok(_), Some(failure)) => Err(failure),
             (Err(failure), Some(cleanup_failure)) => {
                 tracing::warn!(
@@ -695,66 +859,82 @@ impl RelayClient {
                 Err(failure)
             }
             (result, None) => result,
-        }
+        };
+        (events, result)
     }
 
-    async fn query_relays(&self, filter: Filter) -> (Vec<Event>, usize, usize) {
-        let mut queries = tokio::task::JoinSet::new();
-        let mut query_urls = HashMap::new();
-        for relay_url in &self.relay_urls {
+    /// One observation per configured relay (trusted role), grouped by
+    /// operator. Events delivered by relays that did not complete are kept.
+    async fn observe_relays(&self, filter: Filter) -> Vec<crate::freshness::RelayObservation> {
+        use crate::freshness::{RelayObservation, RelayOutcome, RelayRoles};
+        let groups = crate::freshness::group_operators(
+            &self.configured_addresses,
+            crate::freshness::KNOWN_SHARED_OPERATORS,
+        );
+        let groups = &groups;
+        let queries = self.relay_urls.iter().map(|relay_url| {
             let client = self.client.clone();
             let relay_url = relay_url.clone();
             let filter = filter.clone();
-            let task = queries.spawn(Self::query_relay(
-                client,
-                relay_url.clone(),
-                filter,
-                self.fetch_timeout,
-            ));
-            query_urls.insert(task.id(), relay_url);
-        }
-
-        let mut events = Vec::new();
-        let mut successful_relays = 0;
-        let mut failed_relays = 0;
-        while let Some(query) = queries.join_next_with_id().await {
-            match query {
-                Ok((task_id, Ok(fetched))) => {
-                    query_urls.remove(&task_id);
-                    successful_relays += 1;
-                    events.extend(fetched);
-                }
-                Ok((task_id, Err(failure))) => {
-                    query_urls.remove(&task_id);
-                    tracing::warn!(
-                        relay_url = %failure.relay_url,
-                        reason = ?failure.reason,
-                        detail = failure.detail.as_deref().unwrap_or(""),
-                        "Relay query failed"
-                    );
-                    failed_relays += 1;
-                }
-                Err(error) => {
-                    let relay_url = query_urls
-                        .remove(&error.id())
-                        .expect("relay query task URL is tracked");
-                    let failure = RelayQueryFailure {
-                        relay_url,
-                        reason: RelayQueryFailureReason::TaskJoin,
-                        detail: Some(error.to_string()),
-                    };
-                    tracing::warn!(
-                        relay_url = %failure.relay_url,
-                        reason = ?failure.reason,
-                        detail = failure.detail.as_deref().unwrap_or(""),
-                        "Relay query task failed"
-                    );
-                    failed_relays += 1;
+            let fetch_timeout = self.fetch_timeout;
+            async move {
+                let started = std::time::Instant::now();
+                let task = tokio::spawn(Self::query_relay(
+                    client,
+                    relay_url.clone(),
+                    filter,
+                    fetch_timeout,
+                ));
+                let (events, outcome) = match task.await {
+                    Ok((events, Ok(()))) => (events, RelayOutcome::Completed),
+                    Ok((events, Err(failure))) => {
+                        tracing::warn!(
+                            relay_url = %failure.relay_url,
+                            reason = ?failure.reason,
+                            detail = failure.detail.as_deref().unwrap_or(""),
+                            "Relay query failed"
+                        );
+                        (events, failure.outcome())
+                    }
+                    Err(error) => {
+                        tracing::warn!(relay_url = %relay_url, %error, "Relay query task failed");
+                        (Vec::new(), RelayOutcome::Failed(error.to_string()))
+                    }
+                };
+                let url = relay_url.to_string();
+                RelayObservation {
+                    operator: groups.get(&url).cloned().unwrap_or_else(|| url.clone()),
+                    url,
+                    roles: RelayRoles::TRUSTED,
+                    outcome,
+                    events,
+                    elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
                 }
             }
-        }
+        });
+        futures_util::future::join_all(queries).await
+    }
 
-        (events, successful_relays, failed_relays)
+    /// Events from completed configured relays, the number of distinct
+    /// operator groups that completed, and the number of relays that failed.
+    async fn query_relays(&self, filter: Filter) -> (Vec<Event>, usize, usize) {
+        let observations = self.observe_relays(filter).await;
+        let successful = observations
+            .iter()
+            .filter(|o| o.outcome.is_completed())
+            .map(|o| o.operator.clone())
+            .collect::<BTreeSet<_>>()
+            .len();
+        let failed = observations
+            .iter()
+            .filter(|o| !o.outcome.is_completed())
+            .count();
+        let events = observations
+            .into_iter()
+            .filter(|o| o.outcome.is_completed())
+            .flat_map(|o| o.events)
+            .collect();
+        (events, successful, failed)
     }
 
     fn collection_lookup(
@@ -784,8 +964,25 @@ impl Relay for RelayClient {
         &self.server_url
     }
 
+    /// Sends to every configured relay. Succeeds when at least one relay
+    /// accepts (the protocol has no stronger acknowledgement); each relay's
+    /// result is logged so operators can see rejections such as
+    /// `blocked:`/`restricted:` for ADP kinds.
     async fn publish(&self, event: &Event) -> RelayResult<()> {
-        self.client.send_event(event).await?;
+        let output = self.client.send_event(event).await?;
+        for (relay, reason) in &output.failed {
+            tracing::warn!(event = %event.id, kind = event.kind.as_u16(), relay = %relay, %reason, "Relay rejected or failed publication");
+        }
+        tracing::info!(
+            event = %event.id,
+            kind = event.kind.as_u16(),
+            accepted = output.success.len(),
+            rejected = output.failed.len(),
+            "Published event"
+        );
+        if output.success.is_empty() {
+            return Err(std::io::Error::other("no relay accepted the event").into());
+        }
         Ok(())
     }
 
@@ -830,17 +1027,55 @@ impl Relay for RelayClient {
         developer_pubkey: PublicKey,
         d_tag: &str,
     ) -> RelayLookup<Event> {
+        current_listing_lookup(self.current_listing(developer_pubkey, d_tag).await)
+    }
+
+    async fn current_listing(
+        &self,
+        developer_pubkey: PublicKey,
+        d_tag: &str,
+    ) -> crate::freshness::ListingFreshness {
+        use crate::freshness::ListingFreshness;
         let filter = Filter::new()
             .kind(Kind::Custom(LISTING_KIND))
             .author(developer_pubkey)
             .identifier(d_tag);
-        let (events, successful_relays, failed_relays) =
-            self.query_listing(developer_pubkey, filter).await;
-        current_listing_lookup(
-            select_latest_listing(events, developer_pubkey, d_tag),
-            successful_relays,
-            failed_relays,
-        )
+        let evidence = self.listing_evidence(developer_pubkey, filter).await;
+        let verdict = crate::freshness::evaluate_listing(
+            developer_pubkey,
+            d_tag,
+            None,
+            &evidence,
+            &[],
+            self.freshness_policy,
+        );
+        let relays = serde_json::to_string(&evidence.summary()).unwrap_or_default();
+        match &verdict {
+            ListingFreshness::Current {
+                replica_operators, ..
+            } => tracing::debug!(
+                developer = %developer_pubkey,
+                d_tag,
+                replicas = ?replica_operators,
+                "Listing is current"
+            ),
+            ListingFreshness::Unavailable(shortfall) => tracing::warn!(
+                developer = %developer_pubkey,
+                d_tag,
+                reason = %shortfall,
+                %relays,
+                "Listing freshness evidence insufficient"
+            ),
+            ListingFreshness::Conflicting { a, b } => tracing::warn!(
+                developer = %developer_pubkey,
+                d_tag,
+                %a,
+                %b,
+                "Conflicting listing revisions share a timestamp"
+            ),
+            ListingFreshness::NotFound | ListingFreshness::Superseded { .. } => {}
+        }
+        verdict
     }
 
     async fn lookup_campaigns(&self, game_coordinate: &str) -> RelayLookup<Vec<Event>> {
@@ -1809,29 +2044,38 @@ mod tests {
     }
 }
 
-/// Applies the freshness policy to a listing query result. A listing found by
-/// fewer than `FRESHNESS_MIN_COMPLETED_RELAYS` completed relays is unavailable,
-/// not current, and absence is confirmed only with the same coverage.
+/// Maps a freshness verdict onto the generic lookup shape used by routes.
+/// Conflicts and insufficient evidence are both unavailable (`503`): neither
+/// proves the listing invalid, and neither may be acted on.
 pub(crate) fn current_listing_lookup(
-    newest: Option<Event>,
-    successful_relays: usize,
-    failed_relays: usize,
+    verdict: crate::freshness::ListingFreshness,
 ) -> RelayLookup<Event> {
-    if successful_relays < FRESHNESS_MIN_COMPLETED_RELAYS {
-        return RelayLookup::Unavailable {
-            successful_relays,
-            failed_relays,
-        };
-    }
-    match newest {
-        Some(event) => RelayLookup::Found(event),
-        None => RelayLookup::ConfirmedAbsent { successful_relays },
+    use crate::freshness::{EvidenceShortfall, ListingFreshness};
+    match verdict {
+        ListingFreshness::Current { event, .. } => RelayLookup::Found(*event),
+        ListingFreshness::NotFound => RelayLookup::ConfirmedAbsent {
+            successful_relays: FRESHNESS_MIN_COMPLETED_RELAYS,
+        },
+        ListingFreshness::Unavailable(EvidenceShortfall::TooFewReplicas { operators, .. })
+        | ListingFreshness::Unavailable(EvidenceShortfall::AbsenceUnconfirmed {
+            operators, ..
+        }) => RelayLookup::Unavailable {
+            successful_relays: operators,
+            failed_relays: 0,
+        },
+        ListingFreshness::Unavailable(_)
+        | ListingFreshness::Conflicting { .. }
+        | ListingFreshness::Superseded { .. } => RelayLookup::Unavailable {
+            successful_relays: 0,
+            failed_relays: 0,
+        },
     }
 }
 
 #[cfg(test)]
 mod freshness_policy_tests {
     use super::*;
+    use crate::freshness::{EvidenceShortfall, ListingFreshness};
     use nostr_sdk::{EventBuilder, Keys};
 
     fn listing() -> Event {
@@ -1841,30 +2085,34 @@ mod freshness_policy_tests {
     }
 
     #[test]
-    fn one_completed_relay_is_not_fresh_enough_even_with_a_listing() {
+    fn only_a_current_verdict_is_found() {
+        let event = listing();
+        assert_eq!(
+            current_listing_lookup(ListingFreshness::Current {
+                event: Box::new(event.clone()),
+                replica_operators: vec!["a".into(), "b".into()],
+            }),
+            RelayLookup::Found(event)
+        );
+        for verdict in [
+            ListingFreshness::Unavailable(EvidenceShortfall::NoTrustedReplica),
+            ListingFreshness::Unavailable(EvidenceShortfall::TooFewReplicas {
+                operators: 1,
+                required: 2,
+            }),
+            ListingFreshness::Conflicting {
+                a: listing().id,
+                b: listing().id,
+            },
+        ] {
+            assert!(matches!(
+                current_listing_lookup(verdict),
+                RelayLookup::Unavailable { .. }
+            ));
+        }
         assert!(matches!(
-            current_listing_lookup(Some(listing()), 1, 1),
-            RelayLookup::Unavailable { .. }
-        ));
-    }
-
-    #[test]
-    fn the_threshold_with_a_listing_is_current() {
-        assert!(matches!(
-            current_listing_lookup(Some(listing()), FRESHNESS_MIN_COMPLETED_RELAYS, 0),
-            RelayLookup::Found(_)
-        ));
-    }
-
-    #[test]
-    fn absence_needs_the_same_coverage() {
-        assert!(matches!(
-            current_listing_lookup(None, FRESHNESS_MIN_COMPLETED_RELAYS, 0),
+            current_listing_lookup(ListingFreshness::NotFound),
             RelayLookup::ConfirmedAbsent { .. }
-        ));
-        assert!(matches!(
-            current_listing_lookup(None, 1, 0),
-            RelayLookup::Unavailable { .. }
         ));
     }
 }

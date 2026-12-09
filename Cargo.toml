@@ -1,5 +1,5 @@
 [workspace]
-members = ["adp-core", "adp-server"]
+members = ["adp-core", "adp-server", "adp-relay-probe"]
 resolver = "2"
 
 [workspace.dependencies]

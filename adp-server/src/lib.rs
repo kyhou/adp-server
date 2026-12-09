@@ -2,6 +2,7 @@ pub mod announcement;
 pub mod config;
 pub mod crypto;
 pub mod error;
+pub mod freshness;
 pub mod integrity;
 pub mod keystore;
 pub mod lnurl;

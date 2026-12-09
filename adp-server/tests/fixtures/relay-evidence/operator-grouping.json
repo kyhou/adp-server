@@ -1,0 +1,62 @@
+{
+  "format": "adp-relay-evidence-conformance/1",
+  "note": "Shared operator-grouping cases; copies must stay byte-identical across Arcadestr and adp-server. Each case lists relays with resolved addresses, then pairs that must share or must not share an operator group.",
+  "cases": [
+    {
+      "name": "known_shared_operator_without_dns",
+      "relays": [
+        { "url": "wss://nos.lol", "addresses": [] },
+        { "url": "wss://nostr.mom", "addresses": [] }
+      ],
+      "same": [["wss://nos.lol", "wss://nostr.mom"]],
+      "different": []
+    },
+    {
+      "name": "shared_public_address",
+      "relays": [
+        { "url": "wss://one.example", "addresses": ["203.0.113.7"] },
+        { "url": "wss://two.example.net", "addresses": ["203.0.113.7", "203.0.113.8"] },
+        { "url": "wss://three.example.org", "addresses": ["198.51.100.1"] }
+      ],
+      "same": [["wss://one.example", "wss://two.example.net"]],
+      "different": [["wss://one.example", "wss://three.example.org"]]
+    },
+    {
+      "name": "same_registrable_domain",
+      "relays": [
+        { "url": "wss://relay1.operator.example", "addresses": [] },
+        { "url": "wss://relay2.operator.example/", "addresses": [] },
+        { "url": "wss://operator.example", "addresses": [] },
+        { "url": "wss://other.example", "addresses": [] }
+      ],
+      "same": [
+        ["wss://relay1.operator.example", "wss://relay2.operator.example/"],
+        ["wss://relay1.operator.example", "wss://operator.example"]
+      ],
+      "different": [["wss://relay1.operator.example", "wss://other.example"]]
+    },
+    {
+      "name": "transitive_merge",
+      "relays": [
+        { "url": "wss://a.one.example", "addresses": ["198.51.100.10"] },
+        { "url": "wss://b.two.example", "addresses": ["198.51.100.10", "198.51.100.11"] },
+        { "url": "wss://c.three.example", "addresses": ["198.51.100.11"] }
+      ],
+      "same": [["wss://a.one.example", "wss://c.three.example"]],
+      "different": []
+    },
+    {
+      "name": "loopback_relays_are_separate_per_port",
+      "relays": [
+        { "url": "ws://127.0.0.1:7001", "addresses": ["127.0.0.1"] },
+        { "url": "ws://127.0.0.1:7002", "addresses": ["127.0.0.1"] },
+        { "url": "wss://public.example", "addresses": ["127.0.0.1"] }
+      ],
+      "same": [],
+      "different": [
+        ["ws://127.0.0.1:7001", "ws://127.0.0.1:7002"],
+        ["ws://127.0.0.1:7001", "wss://public.example"]
+      ]
+    }
+  ]
+}

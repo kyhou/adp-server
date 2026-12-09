@@ -94,29 +94,57 @@ fn decrypt_quote(
 }
 
 async fn current_listing(state: &AppState, submitted: Event) -> ApiResult<AdpListing> {
+    use crate::freshness::ListingFreshness;
     if submitted.verify().is_err() {
         return Err(ApiError::BadRequest("invalid listing signature".into()));
     }
     let parsed = AdpListing::from_event(submitted)?;
-    let relay = match state
+    let verdict = state
         .relay
-        .lookup_current_listing(parsed.developer_pubkey, &parsed.d_tag)
-        .await
-    {
-        crate::relay::RelayLookup::Found(event) => event,
-        crate::relay::RelayLookup::ConfirmedAbsent { .. } => {
-            return Err(ApiError::NotFound("listing not found".into()))
+        .current_listing(parsed.developer_pubkey, &parsed.d_tag)
+        .await;
+    let relay = match verdict {
+        ListingFreshness::Current { event, .. } => *event,
+        ListingFreshness::NotFound => return Err(ApiError::NotFound("listing not found".into())),
+        ListingFreshness::Unavailable(shortfall) => {
+            let mut details = serde_json::Map::new();
+            details.insert(
+                "reason".into(),
+                serde_json::to_value(&shortfall).unwrap_or_default(),
+            );
+            return Err(ApiError::Structured {
+                status: axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                code: "listing_evidence_insufficient",
+                message: format!("listing lookup unavailable: {shortfall}"),
+                details,
+            });
         }
-        crate::relay::RelayLookup::Unavailable { .. } => {
-            return Err(ApiError::ServiceUnavailable(
-                "listing lookup unavailable".into(),
-            ))
+        ListingFreshness::Conflicting { .. } | ListingFreshness::Superseded { .. } => {
+            return Err(ApiError::Structured {
+                status: axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                code: "listing_revisions_conflict",
+                message: "listing lookup unavailable: conflicting revisions share a timestamp"
+                    .into(),
+                details: serde_json::Map::new(),
+            })
         }
     };
     if relay.id != parsed.event.id || relay.verify().is_err() {
-        return Err(ApiError::Conflict(
-            "quote requires the exact current listing snapshot".into(),
-        ));
+        let mut details = serde_json::Map::new();
+        details.insert(
+            "current_listing_event_id".into(),
+            serde_json::Value::String(relay.id.to_hex()),
+        );
+        details.insert(
+            "submitted_listing_event_id".into(),
+            serde_json::Value::String(parsed.event.id.to_hex()),
+        );
+        return Err(ApiError::Structured {
+            status: axum::http::StatusCode::CONFLICT,
+            code: "listing_revision_mismatch",
+            message: "quote requires the exact current listing snapshot".into(),
+            details,
+        });
     }
     if !parsed.distributes_via(state.relay.server_url()) {
         return Err(ApiError::DistributionUnauthorized(

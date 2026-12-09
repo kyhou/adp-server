@@ -51,14 +51,16 @@ Any other value stops the server at startup.
    `write` or unmarked are used; `read` relays are not. Relay lists are read
    from operator-configured relays only.
 6. **Operator control.** See above.
-7. **Freshness isolation.** Publisher relays can add candidate events, such as
-   a newer signed listing, which is then used. They never count toward
-   completeness or the freshness policy: `FRESHNESS_MIN_COMPLETED_RELAYS`
-   (see `docs/protocol-implementation-gaps.md`, S9) counts configured relays
-   only.
-8. **Failure handling.** An unavailable, slow, or rejected publisher relay is
-   ignored. Operations succeed or fail exactly as the configured relays
-   determine.
+7. **Freshness role.** Publisher relays are *publisher-role* evidence under
+   the replica policy (`src/freshness.rs`, ADR 0001): a publisher relay that
+   holds the selected revision counts as a replica only beside at least one
+   configured relay that holds it too, so a publisher relay never satisfies
+   freshness alone. Newer revisions found there are always candidates.
+8. **Failure handling.** When a publisher declared write relays and none of
+   them answers, freshness-sensitive operations are unavailable (`503`): a
+   newer revision may exist only there. Existence lookups and reads that are
+   not freshness-sensitive ignore publisher relay failures. Each relay is
+   attempted once per request; failures are never retried in a loop.
 
 ## Verification
 

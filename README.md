@@ -146,14 +146,18 @@ verified zap receipt bound to the buyer, listing, and merchant's LNURL provider.
   `routes/game.rs` — a valid receipt alone is never sufficient to serve a file;
   the server must also be named in the listing's `server` tags. See ADP-01.md
   "Trust Model" for why these are deliberately not conflated.
-- **Authorization freshness**: this server currently requires at least two
-  successful relay completions for current listings used by new delegated
-  operations (`MIN_SUCCESSFUL_RELAYS`). ADP-01 §Relay availability requires a
-  *documented* freshness policy for these operations, and forbids requiring two
-  relays merely to establish existence; reconciliation is tracked in
-  `docs/protocol-implementation-gaps.md`. The listing enables exact `kind:30406`
-  root/key pairs; validity and capabilities come only from the developer-signed
-  lifecycle.
+- **Listing freshness** (`src/freshness.rs`, [ADR 0001](docs/adr/0001-relay-evidence.md)):
+  freshness-sensitive routes act on a listing only when its newest valid
+  revision is held (with EOSE) by at least `ADP_FRESHNESS_MIN_REPLICA_OPERATORS`
+  (default and minimum 2) independent relay operators, at least one of them
+  configured in `ADP_RELAYS`, and the publisher's declared relays answered
+  (when `ADP_PUBLISHER_RELAYS=enabled`). Otherwise `503` with
+  `code: listing_evidence_insufficient`. Relays of one operator (same host,
+  domain or address) count once, and startup refuses an `ADP_RELAYS` with too
+  few independent operators. Existence still needs only one valid event
+  (ADP-01 §Positive evidence). The listing enables exact `kind:1035`
+  root/key pairs; validity and capabilities come only from the
+  developer-signed lifecycle.
 - **Status chain traversal** (`adp_core::latest_status_in_chain`) walks `e`-tag
   references rather than trusting `created_at` ordering, per NIP-102's
   append-only chain model.
@@ -170,7 +174,7 @@ verified zap receipt bound to the buyer, listing, and merchant's LNURL provider.
   ADP campaigns use `1031`. `/.well-known/adp` advertises both as provisional.
 - **Authority separation**: only the publisher controls campaigns and revokes
   grants. A currently listed fulfillment key with an active publisher-signed
-  kind `30406` authorization lifecycle with the required capability may issue grants
+  kind `1035` authorization lifecycle with the required capability may issue grants
   and receipts. Delegated credentials retain the immutable root ID for historical
   verification after listing removal.
 - **Claim idempotency is server-local**: one stored grant is reused for a repeated

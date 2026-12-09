@@ -507,3 +507,24 @@ fn alias_urls_are_one_operator_but_conflicting_acceptance_is_invalid() {
     )
     .is_err());
 }
+
+/// A quote for a revision the server does not consider current is refused
+/// with a machine-readable code and the server's current revision, so the
+/// client can tell the buyer to refresh instead of guessing.
+#[tokio::test]
+async fn stale_listing_quote_reports_the_servers_current_revision() {
+    let f = Fixture::new().await;
+    let newer = EventBuilder::new(Kind::Custom(30402), f.listing.content.clone())
+        .tags(f.listing.tags.clone())
+        .custom_created_at(Timestamp::from(f.listing.created_at.as_secs() + 60))
+        .sign_with_keys(&f.developer)
+        .expect("newer revision");
+    *f.relay.listing.lock().expect("listing") = newer.clone();
+    let (status, body) = f.call("/settlement/quote", f.request()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "listing_revision_mismatch");
+    assert_eq!(body["current_listing_event_id"], newer.id.to_hex());
+    assert_eq!(body["submitted_listing_event_id"], f.listing.id.to_hex());
+    assert!(body["error"].as_str().is_some());
+    f.no_capabilities().await;
+}

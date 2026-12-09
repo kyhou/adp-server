@@ -143,7 +143,7 @@ fn malformed_successor_is_excluded_and_valid_sibling_recovers() {
         &[CAPABILITY_ISSUE_RECEIPT],
     );
     let root = root(&developer, &terms);
-    let malformed = EventBuilder::new(Kind::Custom(30406), "")
+    let malformed = EventBuilder::new(Kind::Custom(adp_core::AUTHORIZATION_KIND), "")
         .tags(vec![Tag::parse(["e", &root.id.to_hex()]).unwrap()])
         .custom_created_at(Timestamp::from_secs(140))
         .sign_with_keys(&developer)

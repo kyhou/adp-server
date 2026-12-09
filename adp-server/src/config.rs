@@ -76,6 +76,12 @@ pub struct Config {
     pub file_reverify_interval_secs: u64,
 }
 
+/// Default operator-configured relays. Diverse operators that accepted and
+/// served ADP kinds in the 2026-12 compatibility probe
+/// (`docs/relay-compatibility-report.md`). `relay.arcadestr.com` is a
+/// bootstrap, not a requirement: operators may replace the whole list.
+pub const DEFAULT_RELAYS: &str = "wss://relay.damus.io,wss://nos.lol,wss://relay.primal.net,wss://nostr.bitcoiner.social,wss://relay.arcadestr.com";
+
 impl Config {
     pub fn from_env() -> Self {
         Self {
@@ -86,7 +92,7 @@ impl Config {
             files_dir: env::var("ADP_FILES_DIR").unwrap_or_else(|_| "./data/files".to_string()),
             max_upload_bytes: upload_limit_from_env(),
             relays: env::var("ADP_RELAYS")
-                .unwrap_or_else(|_| "wss://relay.damus.io,wss://nos.lol".to_string())
+                .unwrap_or_else(|_| DEFAULT_RELAYS.to_string())
                 .split(',')
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
@@ -118,4 +124,37 @@ fn decode_master_key() -> [u8; 32] {
     bytes
         .try_into()
         .expect("ADP_MASTER_KEY must decode to exactly 32 bytes")
+}
+
+/// Parses `ADP_FRESHNESS_MIN_REPLICA_OPERATORS`. Unset uses the floor; values
+/// that are not integers or are below the floor are refused (configuration
+/// may only tighten the freshness policy).
+pub fn parse_min_replica_operators(raw: Option<&str>) -> Result<usize, String> {
+    let floor = crate::freshness::MIN_REPLICA_OPERATORS;
+    match raw {
+        None => Ok(floor),
+        Some(value) => match value.trim().parse::<usize>() {
+            Ok(n) if n >= floor => Ok(n),
+            Ok(n) => Err(format!(
+                "ADP_FRESHNESS_MIN_REPLICA_OPERATORS={n} is below the minimum of {floor}"
+            )),
+            Err(_) => Err(format!(
+                "ADP_FRESHNESS_MIN_REPLICA_OPERATORS must be an integer >= {floor}"
+            )),
+        },
+    }
+}
+
+#[cfg(test)]
+mod freshness_config_tests {
+    use super::parse_min_replica_operators;
+
+    #[test]
+    fn replica_requirement_can_only_be_raised() {
+        assert_eq!(parse_min_replica_operators(None), Ok(2));
+        assert_eq!(parse_min_replica_operators(Some("3")), Ok(3));
+        assert!(parse_min_replica_operators(Some("1")).is_err());
+        assert!(parse_min_replica_operators(Some("0")).is_err());
+        assert!(parse_min_replica_operators(Some("many")).is_err());
+    }
 }

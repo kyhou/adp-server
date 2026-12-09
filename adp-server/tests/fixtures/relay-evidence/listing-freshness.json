@@ -1,0 +1,218 @@
+{
+  "format": "adp-relay-evidence-conformance/1",
+  "note": "Shared by Arcadestr (core/tests/fixtures/relay-evidence) and adp-server (adp-server/tests/fixtures/relay-evidence). Copies must stay byte-identical. Revisions are kind:30402 events with d=game signed at test time by one key; their ids depend only on created_at and price. Operators are given explicitly; grouping is covered by operator-grouping.json.",
+  "policy": { "min_replica_operators": 2, "min_trusted_replica_operators": 1 },
+  "revisions": {
+    "v1": { "created_at": 100, "price": "1000" },
+    "v2": { "created_at": 200, "price": "5000" },
+    "v1b": { "created_at": 100, "price": "9000" }
+  },
+  "cases": [
+    {
+      "name": "all_relays_healthy",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://c.example", "operator": "c", "trusted": true, "outcome": "completed", "events": ["v1"] }
+      ],
+      "expect": { "result": "current", "revision": "v1" }
+    },
+    {
+      "name": "two_of_six_configured_relays_reachable",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://c.example", "operator": "c", "trusted": true, "outcome": "unreachable", "events": [] },
+        { "url": "wss://d.example", "operator": "d", "trusted": true, "outcome": "unreachable", "events": [] },
+        { "url": "wss://e.example", "operator": "e", "trusted": true, "outcome": "timed_out", "events": [] },
+        { "url": "wss://f.example", "operator": "f", "trusted": true, "outcome": "disconnected", "events": [] }
+      ],
+      "expect": { "result": "current", "revision": "v1" }
+    },
+    {
+      "name": "general_purpose_relays_reject_the_kind",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://c.example", "operator": "c", "trusted": true, "outcome": "rejected", "events": [] },
+        { "url": "wss://d.example", "operator": "d", "trusted": true, "outcome": "rejected", "events": [] }
+      ],
+      "expect": { "result": "current", "revision": "v1" }
+    },
+    {
+      "name": "irrelevant_empty_eose_is_not_replication",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": [] },
+        { "url": "wss://c.example", "operator": "c", "trusted": true, "outcome": "completed", "events": [] },
+        { "url": "wss://d.example", "operator": "d", "trusted": true, "outcome": "completed", "events": [] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "too_few_replicas" }
+    },
+    {
+      "name": "publisher_relay_empty_eose_is_coverage",
+      "publisher_relays": ["wss://p.example"],
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://p.example", "operator": "p", "publisher_write": true, "outcome": "completed", "events": [] }
+      ],
+      "expect": { "result": "current", "revision": "v1" }
+    },
+    {
+      "name": "declared_publisher_relays_unanswered",
+      "publisher_relays": ["wss://p.example"],
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://p.example", "operator": "p", "publisher_write": true, "outcome": "unreachable", "events": [] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "publisher_relays_unanswered" }
+    },
+    {
+      "name": "listing_received_without_eose_is_not_a_replica",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "timed_out", "events": ["v1"] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "too_few_replicas" }
+    },
+    {
+      "name": "newer_revision_without_eose_still_supersedes",
+      "pinned": "v1",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://c.example", "operator": "c", "trusted": true, "outcome": "disconnected", "events": ["v2"] }
+      ],
+      "expect": { "result": "superseded", "revision": "v2" }
+    },
+    {
+      "name": "latest_only_on_publisher_relays_needs_a_trusted_replica",
+      "publisher_relays": ["wss://p.example", "wss://q.example"],
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": [] },
+        { "url": "wss://p.example", "operator": "p", "publisher_write": true, "outcome": "completed", "events": ["v2"] },
+        { "url": "wss://q.example", "operator": "q", "publisher_write": true, "outcome": "completed", "events": ["v2"] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "no_trusted_replica" }
+    },
+    {
+      "name": "publisher_relay_counts_as_second_replica",
+      "publisher_relays": ["wss://p.example"],
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v2"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "unreachable", "events": [] },
+        { "url": "wss://p.example", "operator": "p", "publisher_write": true, "outcome": "completed", "events": ["v2"] }
+      ],
+      "expect": { "result": "current", "revision": "v2" }
+    },
+    {
+      "name": "newer_revision_on_a_supplemental_relay_supersedes",
+      "pinned": "v1",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://x.example", "operator": "x", "outcome": "completed", "events": ["v2"] }
+      ],
+      "expect": { "result": "superseded", "revision": "v2" }
+    },
+    {
+      "name": "different_revisions_on_different_relays",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v2"] },
+        { "url": "wss://c.example", "operator": "c", "trusted": true, "outcome": "completed", "events": ["v1"] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "too_few_replicas" }
+    },
+    {
+      "name": "malicious_relays_replaying_an_older_revision",
+      "pinned": "v1",
+      "relays": [
+        { "url": "wss://evil1.example", "operator": "evil1", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://evil2.example", "operator": "evil2", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://honest.example", "operator": "honest", "trusted": true, "outcome": "completed", "events": ["v2"] }
+      ],
+      "expect": { "result": "superseded", "revision": "v2" }
+    },
+    {
+      "name": "same_timestamp_conflict",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v1b"] }
+      ],
+      "expect": { "result": "conflicting" }
+    },
+    {
+      "name": "multiple_urls_of_one_operator_count_once",
+      "relays": [
+        { "url": "wss://nos.lol", "operator": "nos.lol", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://nostr.mom", "operator": "nos.lol", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://c.example", "operator": "c", "trusted": true, "outcome": "unreachable", "events": [] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "too_few_replicas" }
+    },
+    {
+      "name": "authentication_required_relays_do_not_count",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://auth.example", "operator": "auth", "trusted": true, "outcome": "auth_required", "events": [] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "too_few_replicas" }
+    },
+    {
+      "name": "complete_network_partition",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "unreachable", "events": [] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "unreachable", "events": [] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "no_relay_answered" }
+    },
+    {
+      "name": "retained_newer_revision_is_a_rollback_floor",
+      "retained": ["v2"],
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": ["v1"] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "no_trusted_replica" }
+    },
+    {
+      "name": "listing_withdrawn_during_checkout",
+      "pinned": "v1",
+      "retained": ["v1"],
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": [] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": [] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "no_trusted_replica" }
+    },
+    {
+      "name": "planted_relays_outside_the_query_set",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://planted1.example", "operator": "planted1", "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://planted2.example", "operator": "planted2", "outcome": "completed", "events": ["v1"] },
+        { "url": "wss://planted3.example", "operator": "planted3", "outcome": "completed", "events": ["v1"] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "too_few_replicas" }
+    },
+    {
+      "name": "absence_confirmed_with_coverage",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": [] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "completed", "events": [] }
+      ],
+      "expect": { "result": "not_found" }
+    },
+    {
+      "name": "absence_unconfirmed_with_one_operator",
+      "relays": [
+        { "url": "wss://a.example", "operator": "a", "trusted": true, "outcome": "completed", "events": [] },
+        { "url": "wss://b.example", "operator": "b", "trusted": true, "outcome": "unreachable", "events": [] }
+      ],
+      "expect": { "result": "unavailable", "shortfall": "absence_unconfirmed" }
+    }
+  ]
+}

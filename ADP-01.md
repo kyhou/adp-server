@@ -9,7 +9,7 @@ Durable ownership is proven by one of two portable credentials:
 - a [NIP-102](NIP-102.md) `kind:1020` receipt for a paid acquisition; or
 - a [NIP-103](NIP-103.md) Entitlement Grant for a non-monetary acquisition issued under a publisher-signed claim-and-keep campaign.
 
-Either credential is signed by the developer's own key or by a key the developer has delegated through a coordinate-scoped, capability-limited `kind:30406` authorization. Credentials are portable across servers and do not depend on any single server remaining online. A developer may additionally make a listing downloadable without a credential, through explicit public or timed access policy that creates no durable ownership.
+Either credential is signed by the developer's own key or by a key the developer has delegated through a coordinate-scoped, capability-limited `kind:1035` authorization. Credentials are portable across servers and do not depend on any single server remaining online. A developer may additionally make a listing downloadable without a credential, through explicit public or timed access policy that creates no durable ownership.
 
 ADP also defines developer-signed package and launch metadata, so that a verified archive can be installed and started by a client without trusting any server, and so that an installed game remains launchable when every server that ever carried it is gone.
 
@@ -26,7 +26,7 @@ Those documents MUST NOT be treated as competing normative specifications.
 
 The canonical copy of this document is maintained in the Arcadestr repository. Copies elsewhere, including the `adp-server` reference implementation's, are byte-for-byte mirrors and are not edited independently. Conformance gaps of each implementation are tracked separately from this specification.
 
-This draft is ADP protocol version **`0.4.0`**. Version `0.4.0` replaces the single-archive `file_hash`/`package` listing form of `0.3.0` with per-platform [artifacts](#artifacts-and-launch-profiles); the two are not interoperable, and no compatibility path is defined because no listing was published under `0.3.0`. Servers advertise it as `supported_adp` in `kind:30403` and `adp_version` in `/.well-known/adp`. Independently versioned schemas, such as the [split-settlement profile](#experimental-split-settlement-profile-version-1) (version `1`), keep their own version numbers and do not change the ADP protocol version.
+This draft is ADP protocol version **`0.5.0`**. Version `0.5.0` moves the fulfillment authorization lifecycle from the addressable `kind:30406` to the regular `kind:1035` (see [Resolved decisions](#resolved-decisions)); `0.4.0` events of `kind:30406` are not recognized. Version `0.4.0` replaced the single-archive `file_hash`/`package` listing form of `0.3.0` with per-platform [artifacts](#artifacts-and-launch-profiles); the two are not interoperable, and no compatibility path is defined because no listing was published under `0.3.0`. Servers advertise it as `supported_adp` in `kind:30403` and `adp_version` in `/.well-known/adp`. Independently versioned schemas, such as the [split-settlement profile](#experimental-split-settlement-profile-version-1) (version `1`), keep their own version numbers and do not change the ADP protocol version.
 
 Event kinds marked **provisional** or **experimental** in [Event kinds](#event-kinds) are not standardized allocations. Decisions taken during consolidation are recorded in [Resolved decisions](#resolved-decisions); remaining unresolved questions are listed in [Open Questions](#open-questions).
 
@@ -38,7 +38,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, and MAY are to be in
 |------|------------|
 | **ADP server** | An HTTP server implementing this spec |
 | **Developer** | The Nostr keypair that signed the game's [NIP-99](https://github.com/nostr-protocol/nips/blob/master/99.md) listing event. Also called the publisher. It is the only key with policy authority over the listing; see [Authority model](#authority-model). |
-| **Fulfillment key** | A Nostr keypair authorized through a developer-signed `kind:30406` lifecycle for explicit operational capabilities |
+| **Fulfillment key** | A Nostr keypair authorized through a developer-signed `kind:1035` lifecycle for explicit operational capabilities |
 | **Operator** | The party running an ADP server. May serve a single developer (including a developer running it for themselves) or many — an operator serving multiple developers issues each a distinct fulfillment key via [Provisioning](#provisioning-endpoints), never a key shared across unrelated developers. Identified by the same pubkey that signs its `kind:30403` announcement. |
 | **Scope** | An optional label a developer attaches to a provisioning request, letting the same operator hold multiple independent fulfillment keys for the same developer (e.g. one per game, for isolation). Bookkeeping only — has no bearing on credential verification. |
 | **Game coordinate** | `30402:<developer-pubkey>:<d-tag>` — the stable identifier for a listing |
@@ -48,7 +48,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, and MAY are to be in
 | **Download token** | An opaque, short-lived, server-issued token scoped to a buyer and game coordinate, returned by `/purchase/confirm` or `/entitlement/claim`. It is not a durable credential. |
 | **Acquisition policy** | The current listing's ungated access policy: explicit public access or timed access. Absent policy means gated. It creates no durable credential. |
 | **Campaign** | A publisher-signed, append-only claim-and-keep policy event chain for one game coordinate. |
-| **Authorization root** | The immutable first event of a `kind:30406` lifecycle; its event ID is the anchor referenced by listings and delegated credentials. |
+| **Authorization root** | The immutable first event of a `kind:1035` lifecycle; its event ID is the anchor referenced by listings and delegated credentials. |
 | **Artifact** | One archive declared by a listing's `artifact` tag: its stable `artifact-id`, its SHA-256 digest, its package format, and the targets it runs on |
 | **Package** | The archive of one artifact, identified by that artifact's digest and in the format it declares |
 | **Hosted game** | A game coordinate for which a server stores every artifact the current listing declares |
@@ -82,7 +82,7 @@ This rule is normative for ADP. It changes no NIP-102 or NIP-103 requirement; it
 | `30402` | Game listing ([NIP-99](https://github.com/nostr-protocol/nips/blob/master/99.md)) with ADP extensions | Developer | Parameterized replaceable | NIP-99 |
 | `30403` | Server announcement | Operator | Parameterized replaceable | ADP-01 draft |
 | `30404` | Fulfillment provisioning attestation | Operator | Parameterized replaceable | ADP-01 draft |
-| `30406` | Fulfillment authorization lifecycle | Developer | Regular (non-replaceable) | ADP-01 draft |
+| `1035` | Fulfillment authorization lifecycle | Developer | Regular | ADP-01 draft (replaces `30406`; see [Resolved decisions](#resolved-decisions)) |
 | `1020` | Marketplace receipt ([NIP-102](NIP-102.md)) | Developer or authorized fulfillment key | Regular | NIP-102 draft |
 | `<entitlement-grant-kind>` | Entitlement Grant ([NIP-103](NIP-103.md)) | Developer or authorized fulfillment key (root); developer only (revocation) | Regular | **Unallocated.** Implementations currently use `1030` as an **experimental, provisional** value. |
 | `<adp-campaign-kind>` | ADP claim-and-keep campaign | Developer only | Regular | **Unallocated.** Implementations currently use `1031` as an **experimental, provisional** value. |
@@ -106,7 +106,7 @@ Commercial policy is controlled only by the developer identity key. Fulfillment 
 | Create campaign | Yes | No |
 | Update future campaign terms | Yes | No |
 | Cancel campaign | Yes | No |
-| Delegate or cancel fulfillment authorization (`kind:30406`) | Yes | No |
+| Delegate or cancel fulfillment authorization (`kind:1035`) | Yes | No |
 | Issue NIP-102 paid receipt | Yes | Yes, with `issue_receipt` |
 | Issue Entitlement Grant under valid campaign | Yes | Yes, with `issue_grant` |
 | Revoke buyer entitlement | Yes | No |
@@ -133,11 +133,11 @@ A developer distributing a game via ADP adds the following tags to their [NIP-99
 | `version` | `<semver-string>` | Build version. Display only; MUST NOT be used for update detection — see [Updates](#updates). |
 | `launch` | `<profile-id>`, `<executable>`, `<working-dir>`, `<arguments>`, `<type>`, `<display-name>`, `<artifact-id>` | One launch profile inside one artifact. Repeatable. See [The `launch` tag](#the-launch-tag). |
 | `launch_default` | `<profile-id>`, `<target>`... | Publisher's automatic Play profile for the listed targets. Repeatable. See [The `launch_default` tag](#the-launch_default-tag). |
-| `fulfillment_authorization` | `<authorization-root-event-id>`, `<fulfillment-pubkey>`, `<relay-hint>` | Enables new operations under the referenced `kind:30406` authorization. Repeatable; relay hint optional. The authorization chain, not the listing, owns validity and capabilities. |
+| `fulfillment_authorization` | `<authorization-root-event-id>`, `<fulfillment-pubkey>`, `<relay-hint>` | Enables new operations under the referenced `kind:1035` authorization. Repeatable; relay hint optional. The authorization chain, not the listing, owns validity and capabilities. |
 | `lud16` | `<name@domain>` | The Lightning address whose LNURL-pay endpoint is authoritative for this listing's purchases. Required if the listing accepts the zap-receipt payment proof path (not required if only bolt11/preimage proof is ever used). MUST be read from this tag, never from the developer's `kind:0` profile — see [LSP Verification](#lsp-verification-lud16). |
 | `acquisition` | `public` \| `timed-access`, `<starts_at>`, `<ends_at>` | Optional current ungated access policy; at most one. See [Acquisition policy](#acquisition-policy). |
 | `campaign` | `<campaign-root-event-id>`, `<relay-hint>` | Advisory pointer to an active or upcoming campaign for this game. Repeatable; relay hint optional. See [Campaign pointers](#campaign-pointers). |
-| `adp_terms` | `<operator-pubkey>`, `<kind-1032-root-event-id>` | Developer acceptance of one exact immutable experimental commercial-terms root. Repeatable once per distinct sale-time operator. Separate from `kind:30406` operational authority. See [Experimental split-settlement profile](#experimental-split-settlement-profile-version-1). |
+| `adp_terms` | `<operator-pubkey>`, `<kind-1032-root-event-id>` | Developer acceptance of one exact immutable experimental commercial-terms root. Repeatable once per distinct sale-time operator. Separate from `kind:1035` operational authority. See [Experimental split-settlement profile](#experimental-split-settlement-profile-version-1). |
 
 `artifact`, `launch`, `launch_default`, `acquisition`, `campaign`, `fulfillment_authorization`, and `adp_terms` use multi-character names. This is intentional and consistent with NIP-01: only single-letter tag names are guaranteed relay-filterable, and none of these is ever a filter subject. They are payload, not index.
 
@@ -255,8 +255,8 @@ A publishing client enforcing the fulfillment tier SHOULD, before allowing submi
 
 1. Compute every artifact digest client-side from the selected build file rather than accepting it as freeform text — a hand-typed hash is a guaranteed source of publish/upload mismatches.
    Where a digest is nonetheless carried over from a prior revision or supplied by a person, lowercase it at capture and then validate it strictly; a listing published with a non-canonical digest will be rejected by both the upload path and the buyer's verification, having appeared valid at publish time.
-2. For direct developer signing, no fulfillment authorization is required. For delegated operation, the client calls `POST /provision`, verifies the matching operator-signed `kind:30404`, creates or reuses a coordinate-scoped `kind:30406` authorization root with explicit capabilities, publishes it, and adds the corresponding `fulfillment_authorization` listing tag.
-3. For each declared `server` URL, fetch `GET <server>/.well-known/adp` live as a basic reachability check, and require an advertised `adp_version` of `0.4.0` or later. This confirms the URL is live and *a* server, but is not a substitute for step 2 — a server's single announced identity pubkey has no fixed relationship to any individual developer's delegated fulfillment key once an operator serves more than one developer. Clients SHOULD also check every intended server's advertised upload capacity against every artifact's size; see [Upload capacity discovery](#upload-capacity-discovery).
+2. For direct developer signing, no fulfillment authorization is required. For delegated operation, the client calls `POST /provision`, verifies the matching operator-signed `kind:30404`, creates or reuses a coordinate-scoped `kind:1035` authorization root with explicit capabilities, publishes it, and adds the corresponding `fulfillment_authorization` listing tag.
+3. For each declared `server` URL, fetch `GET <server>/.well-known/adp` live as a basic reachability check, and require an advertised `adp_version` of `0.5.0` or later. This confirms the URL is live and *a* server, but is not a substitute for step 2 — a server's single announced identity pubkey has no fixed relationship to any individual developer's delegated fulfillment key once an operator serves more than one developer. Clients SHOULD also check every intended server's advertised upload capacity against every artifact's size; see [Upload capacity discovery](#upload-capacity-discovery).
 4. Upload every artifact to every declared server after publishing the listing, and report the listing as fully distributed only when every artifact is hosted on every server.
 
 A publishing client enforcing the launch tier SHOULD, before allowing submit:
@@ -460,7 +460,7 @@ A server implementing the [Experimental split-settlement profile](#experimental-
     ["d", "arcadestr-dist"],
     ["name", "Arcadestr Official Distribution"],
     ["url", "https://dist.arcadestr.io"],
-    ["supported_adp", "0.4.0"],
+    ["supported_adp", "0.5.0"],
     ["contact", "ops@arcadestr.io"]
   ],
   "content": "",
@@ -472,7 +472,7 @@ A server implementing the [Experimental split-settlement profile](#experimental-
 
 ## Fulfillment Authorization
 
-A delegated fulfillment key derives authority from a developer-signed `kind:30406` authorization lifecycle. The current listing only enables an authorization for new operations; it does not contain or duplicate the lifecycle's validity timestamps.
+A delegated fulfillment key derives authority from a developer-signed `kind:1035` authorization lifecycle. The current listing only enables an authorization for new operations; it does not contain or duplicate the lifecycle's validity timestamps.
 
 A listing may enable multiple active authorizations:
 
@@ -492,7 +492,7 @@ Each authorization root MUST contain at least one recognized capability. This ve
 
 Capabilities are explicit and fail closed. Unknown capability values grant no authority. Capabilities are invariant across an authorization chain; adding, removing, or changing capabilities requires a new authorization root. Cancellation affects every capability in that root.
 
-No capability authorizes campaign creation, update, or cancellation; listing publication; `kind:30406` creation or cancellation; or Entitlement Grant revocation. Those actions are reserved to the developer key; see [Authority model](#authority-model).
+No capability authorizes campaign creation, update, or cancellation; listing publication; `kind:1035` creation or cancellation; or Entitlement Grant revocation. Those actions are reserved to the developer key; see [Authority model](#authority-model).
 
 ### Current listing versus historical authorization
 
@@ -506,7 +506,7 @@ The current listing is used for:
 Historical delegated credential verification uses:
 
 - the credential's immutable `authorization` root;
-- the `kind:30406` lifecycle state and required capability at credential creation time;
+- the `kind:1035` lifecycle state and required capability at credential creation time;
 - the campaign chain and grant chain where applicable.
 
 A new delegated operation at time `T` requires both:
@@ -523,11 +523,11 @@ A previously issued delegated credential remains valid without current listing m
 
 A current listing update MUST NOT retroactively invalidate a valid receipt or Entitlement Grant. Removing a `fulfillment_authorization` reference from a replacement listing prevents new operations under it but MUST NOT retroactively invalidate credentials created while it was active.
 
-Direct developer-signed receipts, grants, and uploads require no `kind:30406` event. Delegated credentials without an `authorization` tag are invalid. No legacy listing-delegation fallback is defined.
+Direct developer-signed receipts, grants, and uploads require no `kind:1035` event. Delegated credentials without an `authorization` tag are invalid. No legacy listing-delegation fallback is defined.
 
 ### Fulfillment Provisioning Attestation (`kind:30404`)
 
-`kind:30404` is an operator-signed, parameterized replaceable attestation that the operator provisioned and claims possession of a fulfillment key for a developer. It is checked during provisioning and authorization creation, but ordinary historical credential verification relies on the developer-signed `kind:30406` lifecycle.
+`kind:30404` is an operator-signed, parameterized replaceable attestation that the operator provisioned and claims possession of a fulfillment key for a developer. It is checked during provisioning and authorization creation, but ordinary historical credential verification relies on the developer-signed `kind:1035` lifecycle.
 
 #### Attestation tags
 
@@ -556,11 +556,11 @@ The event `pubkey` is the operator; it MUST equal the pubkey of the operator's `
 }
 ```
 
-A matching `30404` MUST name the same operator, developer, and fulfillment key before a publishing client creates a delegated authorization. The attestation is active at `T` when `valid_from <= T` and either `revoked_at` is empty or `T < revoked_at`. Operator revocation means the operator claims it no longer holds or uses the key; it does not retroactively invalidate credentials and does not replace developer cancellation of `30406`.
+A matching `30404` MUST name the same operator, developer, and fulfillment key before a publishing client creates a delegated authorization. The attestation is active at `T` when `valid_from <= T` and either `revoked_at` is empty or `T < revoked_at`. Operator revocation means the operator claims it no longer holds or uses the key; it does not retroactively invalidate credentials and does not replace developer cancellation of `1035`.
 
-### Fulfillment Authorization (`kind:30406`)
+### Fulfillment Authorization (`kind:1035`)
 
-`kind:30406` is a **regular, non-replaceable** developer-signed authorization event. A root and its chained updates form an append-only lifecycle. The operator never constructs or publishes `kind:30406`.
+`kind:1035` is a **regular, non-replaceable** developer-signed authorization event. A root and its chained updates form an append-only lifecycle. The operator never constructs or publishes `kind:1035`.
 
 #### Root tags
 
@@ -577,7 +577,7 @@ A matching `30404` MUST name the same operator, developer, and fulfillment key b
 
 ```jsonc
 {
-  "kind": 30406,
+  "kind": 1035,
   "pubkey": "<developer-pubkey>",
   "created_at": 1700000000,
   "tags": [
@@ -618,11 +618,11 @@ The authorization is active at time `T` when `valid_from <= T` and no valid canc
 
 #### No early activation
 
-Activation boundaries are exact. A verifier MUST NOT apply a clock-skew or observer allowance that treats a `kind:30406` authorization or a `kind:30404` attestation as active before its `valid_from`. A credential whose root `created_at` precedes `valid_from` is unauthorized.
+Activation boundaries are exact. A verifier MUST NOT apply a clock-skew or observer allowance that treats a `kind:1035` authorization or a `kind:30404` attestation as active before its `valid_from`. A credential whose root `created_at` precedes `valid_from` is unauthorized.
 
 ## Valid-prefix chain resolution
 
-`kind:30406` authorization chains and campaign chains use the valid-prefix model:
+`kind:1035` authorization chains and campaign chains use the valid-prefix model:
 
 - an event joins the valid chain only when its signature, invariant fields, transition, (for campaigns) timing, and immediate predecessor are valid;
 - an invalid event does not alter effective state and is excluded from valid-successor fork analysis;
@@ -719,8 +719,8 @@ Ownership verification across servers requires no relationship between the issui
 
 A paid acquisition produces a [NIP-102](NIP-102.md) `kind:1020` receipt. NIP-102 is unchanged by ADP and defines the receipt shape, payment binding, encrypted content, status chain, and Proof of Ownership. ADP adds:
 
-- **Signer authority.** The root receipt MUST be signed by the developer encoded in the receipt's `a` coordinate, or by a fulfillment key whose `kind:30406` authorization contained `issue_receipt` and was active at the receipt root's `created_at` (see [Current listing versus historical authorization](#current-listing-versus-historical-authorization)).
-- **Authorization anchor.** A delegated root receipt MUST contain an `authorization` tag referencing the immutable `kind:30406` root. A direct developer-signed receipt omits it.
+- **Signer authority.** The root receipt MUST be signed by the developer encoded in the receipt's `a` coordinate, or by a fulfillment key whose `kind:1035` authorization contained `issue_receipt` and was active at the receipt root's `created_at` (see [Current listing versus historical authorization](#current-listing-versus-historical-authorization)).
+- **Authorization anchor.** A delegated root receipt MUST contain an `authorization` tag referencing the immutable `kind:1035` root. A direct developer-signed receipt omits it.
 - **New issuance.** A server issuing a new delegated receipt MUST additionally require that the current listing enables the authorization.
 - **LSP resolution.** The consuming-protocol LSP-resolution rule that NIP-102 defers to is [LSP Verification](#lsp-verification-lud16).
 - **No free receipts.** NIP-102 requires payment proof for every receipt and is unchanged. Zero-price or non-monetary acquisitions therefore cannot be represented as receipts; they use Entitlement Grants.
@@ -738,7 +738,7 @@ NIP-102 leaves to the consuming protocol which chain-tip statuses constitute own
 | `disputed` | Retained |
 | `refunded` | **Not** retained |
 
-**Transition authority.** The developer key encoded in the receipt's `a` coordinate controls commercial status transitions and may sign any status update. A delegated fulfillment key may sign a status update only under explicit status-update authority granted by the developer in the referenced `kind:30406` root. Root-issuance capabilities (`issue_receipt`, `issue_grant`, `upload_build`) do not confer status-update authority. This version defines no status-update capability; therefore, under this version, a status update signed by a fulfillment key is not transition-authorized and MUST NOT alter the resolved status. See [Open Questions](#open-questions).
+**Transition authority.** The developer key encoded in the receipt's `a` coordinate controls commercial status transitions and may sign any status update. A delegated fulfillment key may sign a status update only under explicit status-update authority granted by the developer in the referenced `kind:1035` root. Root-issuance capabilities (`issue_receipt`, `issue_grant`, `upload_build`) do not confer status-update authority. This version defines no status-update capability; therefore, under this version, a status update signed by a fulfillment key is not transition-authorized and MUST NOT alter the resolved status. See [Open Questions](#open-questions).
 
 Status updates MUST otherwise satisfy NIP-102's chain invariants, including preservation of the root `authorization` value.
 
@@ -810,7 +810,7 @@ coverage blocks publication and quote creation. Ordinary listing replacement
 preserves references unless the developer explicitly changes them. Listings
 without `adp_terms` remain legacy fee-free single-payment listings. An operator
 MAY explicitly decline new legacy sales, but MUST NOT infer consent or deduct a
-fee. `kind:30406` remains operational authority and is never commercial consent.
+fee. `kind:1035` remains operational authority and is never commercial consent.
 
 Split gross MUST be SAT/SATS or BTC exactly convertible to integer msat. Fiat
 requires a future oracle/quote profile. For each operator independently:
@@ -838,7 +838,7 @@ deadlines.
 
 Each attempt records LNURL origin/callback, LSP pubkey, BOLT-11 payment hash,
 expiry, and proof. NIP-57 Zap Requests are buyer-signed and merely forwarded by
-the processor. The processor MUST recheck quote state, hard `kind:30406`
+the processor. The processor MUST recheck quote state, hard `kind:1035`
 cancellation, and listing authorization before disclosing each invoice. It
 discloses one invoice at a time in committed order. An expired invoice may be
 replaced only for the same unpaid leg, recipient, and amount; all attempts remain
@@ -1026,7 +1026,7 @@ A grant accepted by ADP MUST contain exactly one:
 - `a`;
 - `status`.
 
-A delegated root grant MUST additionally contain exactly one `authorization` tag referencing the immutable `kind:30406` root and exactly one `source_event` tag referencing its issuance policy. A direct developer-signed grant MUST omit `authorization` and MAY omit `source_event`; it MUST NOT contain more than one `source_event`.
+A delegated root grant MUST additionally contain exactly one `authorization` tag referencing the immutable `kind:1035` root and exactly one `source_event` tag referencing its issuance policy. A direct developer-signed grant MUST omit `authorization` and MAY omit `source_event`; it MUST NOT contain more than one `source_event`.
 
 Whenever `source_event` is present, it MUST reference the root event ID of a campaign, not a replaceable listing event, and [campaign anchoring](#campaign-anchoring) applies. A campaign is the only issuance policy defined by this version.
 
@@ -1061,7 +1061,7 @@ For every grant carrying `source_event`, a verifier MUST fetch the campaign chai
 5. The campaign was active at the root grant's `created_at`.
 6. `starts <= grant.created_at < ends`.
 7. No valid cancellation had become effective by `grant.created_at`.
-8. The root grant signer was the developer or was authorized through the exact anchored `kind:30406` root with `issue_grant` at `grant.created_at`.
+8. The root grant signer was the developer or was authorized through the exact anchored `kind:1035` root with `issue_grant` at `grant.created_at`.
 
 A later campaign cancellation does not invalidate an earlier grant.
 
@@ -1153,7 +1153,7 @@ Public. No auth required.
 **Response `200`:**
 ```json
 {
-  "adp_version": "0.4.0",
+  "adp_version": "0.5.0",
   "pubkey": "<server-pubkey>",
   "name": "Arcadestr Official Distribution",
   "url": "https://dist.arcadestr.io"
@@ -1196,7 +1196,7 @@ Developer-authenticated. Requests the operator provision (or return an existing)
 }
 ```
 
-The operator never constructs or publishes `kind:30406`; the developer client creates the coordinate-scoped authorization with explicit capabilities after validating the operator attestation.
+The operator never constructs or publishes `kind:1035`; the developer client creates the coordinate-scoped authorization with explicit capabilities after validating the operator attestation.
 
 **Error responses:**
 
@@ -1224,7 +1224,7 @@ Developer-authenticated. Requests the operator stop holding and using a previous
 1. Republish the corresponding `kind:30404` with `revoked_at` set to now.
 2. Cease signing anything new with this key, and SHOULD securely delete or rotate it out of active storage.
 
-**This endpoint is operational evidence only.** It stops this operator from using the key and updates `30404`; developer cancellation of the corresponding `30406` is the normative prospective authorization revocation. Existing earlier credentials remain valid.
+**This endpoint is operational evidence only.** It stops this operator from using the key and updates `30404`; developer cancellation of the corresponding `1035` is the normative prospective authorization revocation. Existing earlier credentials remain valid.
 
 **Response `200`:**
 ```json
@@ -1328,7 +1328,7 @@ Buyer-authenticated. Submits payment proof; receives a signed NIP-102 receipt an
 **Server MUST on success:**
 
 1. Generate an `order` id (UUID v4).
-2. Construct a `kind:1020` root receipt including the NIP-102 public payment binding and, for delegated signing, `authorization` pointing to the exact `kind:30406` root.
+2. Construct a `kind:1020` root receipt including the NIP-102 public payment binding and, for delegated signing, `authorization` pointing to the exact `kind:1035` root.
 3. Encrypt the itemized order JSON to the buyer's pubkey per [NIP-44](https://github.com/nostr-protocol/nips/blob/master/44.md) and set it as `.content`.
 4. Sign with the fulfillment key (or developer key).
 5. Atomically persist `(order_id, payment_hash, buyer_pubkey, game_coordinate)` with the signed receipt, **before** publication. Use a unique constraint on `order_id`, satisfying NIP-102's idempotency requirement, and a unique constraint on `payment_hash`, satisfying [Replay protection](#replay-protection). Implementations MAY additionally store the proof's event ID or other identifiers.
@@ -1553,7 +1553,7 @@ Developer Client                ADP Server (operator)       Nostr Relays
                                7. Return fulfillment_pubkey,
    ←── attestation_event_id ──────
 8. Verify matching kind:30404 (operator, developer, key)
-9. Construct + sign coordinate-scoped kind:30406 root
+9. Construct + sign coordinate-scoped kind:1035 root
    with explicit capabilities
 10. Publish authorization root ──────────────────────────────────────────→
 11. Add fulfillment_authorization tag
@@ -1905,14 +1905,14 @@ Launch profiles as defined here are protocol-neutral: nothing in [Extraction req
 - **Replay attacks:** servers MUST store the canonical `payment_hash` of every accepted payment and atomically reject reuse by a different buyer, for a different coordinate, or for a conflicting purchase, through any proof format. A retry by the original buyer returns the original receipt and never a second one; see [Replay protection](#replay-protection).
 - **Authenticity, availability, and freshness are separate:** a valid signature proves authorship, retrieval proves existence, and neither proves that no newer publisher-signed event exists elsewhere. Freshness-sensitive operations fail closed with `503` when their documented freshness policy cannot be satisfied; see [Relay availability](#relay-availability).
 - **Anonymous public downloads:** public and active timed policy serve anonymous requests, so a server cannot attribute such downloads to a buyer. This exposes nothing beyond what the policy already grants; distribution authorization and file integrity still apply. An invalid NIP-98 token is rejected, never treated as anonymous.
-- **Exact activation:** no clock-skew allowance may activate a `kind:30406` authorization or `kind:30404` attestation before `valid_from`.
-- **Terminal states:** `kind:30406` cancellation, campaign cancellation, and grant revocation are terminal; a later event cannot reactivate them.
+- **Exact activation:** no clock-skew allowance may activate a `kind:1035` authorization or `kind:30404` attestation before `valid_from`.
+- **Terminal states:** `kind:1035` cancellation, campaign cancellation, and grant revocation are terminal; a later event cannot reactivate them.
 - **Receipt forgery:** a portable receipt is an authorized merchant attestation. Public proofs must validate, encrypted BOLT-11/preimage evidence must match the signed payment binding when selectively disclosed, and buyer assertions alone are insufficient.
-- **Fulfillment key custody:** every fulfillment key MUST be distinct per developer — an operator serving multiple developers MUST NOT let two developers share a key, since compromising it would compromise every developer behind it at once. Keys must remain online to support non-interactive fulfillment; each key's authority is limited to the explicit capabilities its developer granted in coordinate-scoped `kind:30406` roots, so compromise doesn't expose that developer's listing-publishing, campaign, revocation, or social identity authority, and is recoverable prospectively through `kind:30406` cancellation.
+- **Fulfillment key custody:** every fulfillment key MUST be distinct per developer — an operator serving multiple developers MUST NOT let two developers share a key, since compromising it would compromise every developer behind it at once. Keys must remain online to support non-interactive fulfillment; each key's authority is limited to the explicit capabilities its developer granted in coordinate-scoped `kind:1035` roots, so compromise doesn't expose that developer's listing-publishing, campaign, revocation, or social identity authority, and is recoverable prospectively through `kind:1035` cancellation.
 - **Multi-tenant key storage:** an operator holding many developers' fulfillment keys MUST encrypt them at rest (e.g. AES-256-GCM under a server-wide master key, at minimum) — this store is a considerably higher-value target than any single self-hosted key, since its compromise cascades across every developer the operator serves. An operator running at meaningful scale SHOULD evaluate an HSM or KMS rather than relying on a bare master-key secret.
 - **Publisher policy authority:** only the developer key may create, update, or cancel campaigns and revoke buyer grants.
 - **Scoped fulfillment capabilities:** delegated keys may perform only explicitly authorized `issue_receipt`, `issue_grant`, or `upload_build` operations; they cannot alter campaign policy or revoke entitlements.
-- **Prospective cancellation:** `kind:30406` cancellation is effective at the cancellation event timestamp and cannot invalidate earlier credentials. Campaign cancellation blocks new grants from its timestamp and does not invalidate prior grants.
+- **Prospective cancellation:** `kind:1035` cancellation is effective at the cancellation event timestamp and cannot invalidate earlier credentials. Campaign cancellation blocks new grants from its timestamp and does not invalidate prior grants.
 - **Grant revocation is explicit:** prior grants remain valid until individually revoked by the developer through the grant chain.
 - **Authorization completeness:** invalid chains and valid forks fail closed; insufficient relay coverage is indeterminate rather than proof of invalidity.
 - **Forks fail closed:** ambiguous authorization, campaign, receipt, or grant chains are invalid.
@@ -1960,12 +1960,14 @@ Revocation of a NIP-102 receipt or NIP-103 grant is commerce-layer only and neve
 - **Multi-server redundancy:** multiple `server` tags on one listing declare independent, redundant distribution points; none is privileged over another.
 - **Version negotiation:** `supported_adp` in `/.well-known/adp` is advisory; no negotiation protocol is defined in this draft.
 - **Provisional kinds:** current implementations centralize the experimental, provisional `1030`/`1031` values in one place each and advertise them as provisional, so they can be replaced when formal allocations exist. This is informative, not a conformance requirement.
-- **Arcadestr reference deployment (informative):** the following describes one deployment's relay policy and is not an ADP requirement.
-  - Arcadestr's dedicated relay is configured as the default preferred relay.
-  - Arcadestr publishing operations SHOULD require successful acknowledgment from this relay before reporting publication as confirmed under the reference deployment's publication policy.
-  - The reference ADP server SHOULD prioritize this relay when retrieving authorization-sensitive events.
-  - Other relays remain supported for interoperability, redundancy, and publisher-directed (NIP-65) discovery.
-  - The Arcadestr relay provides stronger operational consistency for events published through it, but does not constitute cryptographic proof that no newer event exists on another relay.
+- **Relay evidence baseline (informative):** the reference implementations (Arcadestr and adp-server) document this freshness policy; it is not an ADP requirement, and other documented policies remain conformant.
+  - Evidence comes from a relay set fixed before querying: relays the implementation or user configured, plus the publisher's NIP-65 write relays. Relays learned elsewhere contribute candidate events but never count.
+  - Relays are counted by *operator*, not URL: relays sharing a host, registrable domain or address count once.
+  - A listing revision is current when it is the newest valid revision observed from any source, no other revision shares its `created_at`, at least two independent operators returned exactly it with EOSE (at least one of them configured), and at least one of the publisher's declared write relays answered.
+  - An EOSE with no events is not a replica: it says the relay sent what it has, not that it ever received the listing. An `OK` acknowledgement is not proof of storage; publishers confirm publication by reading the event back.
+  - Any shortfall is reported as unavailable evidence (`503`), never as a stale or missing listing.
+  - No relay, including Arcadestr's, is privileged or required. `relay.arcadestr.com` is a default bootstrap relay for discovery and redundancy.
+  - Shared conformance fixtures for this policy are kept byte-identical in both reference repositories (`tests/fixtures/relay-evidence/`).
 
 ## Reference Implementation Checklist
 
@@ -1997,7 +1999,7 @@ For a server to be considered ADP-01 compliant it SHOULD implement:
 - [ ] Returning status codes per [HTTP errors](#http-errors), never reporting insufficient relay evidence as a definitive failure.
 - [ ] Treating malformed, duplicate, or unknown `acquisition` policy as granting no access, without invalidating the listing.
 - [ ] Applying exact `valid_from` activation with no early-activation allowance.
-- [ ] Treating `kind:30406` cancellation, campaign cancellation, and grant revocation as terminal.
+- [ ] Treating `kind:1035` cancellation, campaign cancellation, and grant revocation as terminal.
 - [ ] Accepting `paid`, `fulfilled`, and `disputed` receipt tips as ownership and rejecting `refunded`.
 
 Clients implementing campaigns SHOULD additionally:
@@ -2021,8 +2023,8 @@ Clients implementing installation and launch SHOULD additionally:
 
 Carried forward from the consolidated documents:
 
-- **Authorization propagation latency:** no SLA is defined for observing a new listing enablement or `30406` cancellation.
-- **Operator offboarding notification:** operator revocation should notify the developer so the developer can cancel `30406` and remove listing enablement.
+- **Authorization propagation latency:** no SLA is defined for observing a new listing enablement or `1035` cancellation.
+- **Operator offboarding notification:** operator revocation should notify the developer so the developer can cancel `1035` and remove listing enablement.
 - **Legacy refunds:** no refund flow is defined for the legacy single-payment profile. The experimental split profile defines recovery evidence without guaranteeing recipient cooperation.
 - **Formal allocation of `<entitlement-grant-kind>`.** Implementations use `1030` provisionally; it is not a standardized allocation.
 - **Formal allocation of `<adp-campaign-kind>`.** Implementations use `1031` provisionally; it is not a standardized allocation.
@@ -2057,9 +2059,10 @@ The following decisions were taken during consolidation and are incorporated abo
 | OQ-8 | Malformed, duplicate, and unknown acquisition policies fail closed without invalidating the listing. | [Malformed acquisition policy](#malformed-acquisition-policy) |
 | OQ-9 | The canonical Lightning `payment_hash` is the atomic replay identifier across proof formats. | [Replay protection](#replay-protection) |
 | OQ-12 | A retry of an accepted purchase by its buyer, for its coordinate, returns the original signed receipt and may carry a fresh token while the buyer remains entitled and distribution is authorized. Any other reuse is `409`. The receipt is stored atomically with its acceptance before publication. | [Replay protection](#replay-protection), [`POST /purchase/confirm`](#post-purchaseconfirm) |
-| OQ-10 | `kind:30404` is documented using the existing attestation format; historical credential authority remains anchored to `kind:30406`. | [Fulfillment Provisioning Attestation](#fulfillment-provisioning-attestation-kind30404) |
+| OQ-10 | `kind:30404` is documented using the existing attestation format; historical credential authority remains anchored to `kind:1035`. | [Fulfillment Provisioning Attestation](#fulfillment-provisioning-attestation-kind30404) |
 | OQ-11 | The consolidated draft is ADP `0.3.0`; independently versioned schemas keep their own versions. | [Status of this document](#status-of-this-document) |
 | OQ-13 | Per-platform artifacts are carried as `artifact` tags on the replaceable listing rather than in a separate release-manifest event. The single-archive `file_hash`/`package` form is removed without a compatibility path, since no listing was published under it. Downloads select an artifact by digest. This is ADP `0.4.0`. | [Artifacts](#artifacts-and-launch-profiles), [`GET /game/:game_coordinate/:digest`](#get-gamegame_coordinatedigest) |
+| — | The fulfillment authorization lifecycle uses the regular `kind:1035` instead of `kind:30406`. Kinds 30000–39999 are addressable under NIP-01, so relays keep only the newest event per `kind`, `pubkey` and `d`; because every lifecycle event shares one `d`, publishing a cancellation let relays discard the root that listings, receipts and grants reference by ID. No `kind:30406` event was used in production, so no migration is defined. This is ADP `0.5.0`. | [Event kinds](#event-kinds), [Fulfillment Authorization](#fulfillment-authorization-kind1035) |
 | — | No early-activation allowance for fulfillment authorizations or attestations. | [No early activation](#no-early-activation) |
 | — | Split-settlement endpoints stay outside the normative specification. | [Experimental split-settlement profile](#experimental-split-settlement-profile-version-1) |
 | — | NIP-102 and NIP-103 remain independent specifications, unchanged. | [Relationship to Other Specifications](#relationship-to-other-specifications) |

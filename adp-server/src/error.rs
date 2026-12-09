@@ -50,10 +50,33 @@ pub enum ApiError {
 
     #[error("internal error: {0}")]
     Internal(String),
+
+    /// An error with a machine-readable `code` and extra JSON fields, so
+    /// clients can act on it (for example, which listing revision the server
+    /// considers current). The body is `{"error", "code", ...details}`.
+    #[error("{message}")]
+    Structured {
+        status: StatusCode,
+        code: &'static str,
+        message: String,
+        details: serde_json::Map<String, serde_json::Value>,
+    },
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        if let ApiError::Structured {
+            status,
+            code,
+            message,
+            details,
+        } = self
+        {
+            let mut body = details;
+            body.insert("error".into(), json!(message));
+            body.insert("code".into(), json!(code));
+            return (status, Json(serde_json::Value::Object(body))).into_response();
+        }
         let (status, message) = match &self {
             ApiError::Protocol(e) => match e {
                 adp_core::AdpError::Nip98(_) => (StatusCode::UNAUTHORIZED, e.to_string()),
@@ -78,6 +101,9 @@ impl IntoResponse for ApiError {
             }
             ApiError::ServiceUnavailable(m) => (StatusCode::SERVICE_UNAVAILABLE, m.clone()),
             ApiError::Internal(m) => (StatusCode::INTERNAL_SERVER_ERROR, m.clone()),
+            ApiError::Structured {
+                status, message, ..
+            } => (*status, message.clone()),
         };
         (status, Json(json!({ "error": message }))).into_response()
     }

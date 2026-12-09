@@ -684,11 +684,11 @@ async fn one_completed_relay_establishes_existence_but_not_freshness() {
 }
 
 #[tokio::test]
-async fn two_completed_relays_give_the_newest_current_listing() {
+async fn two_operators_holding_the_newest_revision_make_it_current() {
     let developer = Keys::generate();
     let older = signed_listing(&developer, "game-1", 1_700_000_000);
     let newer = signed_listing(&developer, "game-1", 1_700_000_100);
-    let relay_a = LocalRelay::run(vec![older]).await;
+    let relay_a = LocalRelay::run(vec![older, newer.clone()]).await;
     let relay_b = LocalRelay::run(vec![newer.clone()]).await;
     let relay_client = connect_client(&[relay_a.url.clone(), relay_b.url.clone()]).await;
 
@@ -698,6 +698,84 @@ async fn two_completed_relays_give_the_newest_current_listing() {
             .await,
         RelayLookup::Found(newer)
     );
+}
+
+/// A newest revision held by a single operator is selected (never the older
+/// one), but it is not replicated enough to act on: unavailable, not stale.
+#[tokio::test]
+async fn a_newest_revision_on_one_operator_is_unavailable_never_the_older_one() {
+    let developer = Keys::generate();
+    let older = signed_listing(&developer, "game-1", 1_700_000_000);
+    let newer = signed_listing(&developer, "game-1", 1_700_000_100);
+    let relay_a = LocalRelay::run(vec![older.clone()]).await;
+    let relay_b = LocalRelay::run(vec![older]).await;
+    let relay_c = LocalRelay::run(vec![newer]).await;
+    let relay_client = connect_client(&[
+        relay_a.url.clone(),
+        relay_b.url.clone(),
+        relay_c.url.clone(),
+    ])
+    .await;
+
+    assert!(matches!(
+        relay_client
+            .current_listing(developer.public_key(), "game-1")
+            .await,
+        adp_server::freshness::ListingFreshness::Unavailable(
+            adp_server::freshness::EvidenceShortfall::TooFewReplicas {
+                operators: 1,
+                required: 2
+            }
+        )
+    ));
+}
+
+/// Empty answers from relays that do not hold the listing are not replicas.
+#[tokio::test]
+async fn empty_answers_do_not_replicate_a_listing() {
+    let developer = Keys::generate();
+    let listing = signed_listing(&developer, "game-1", 1_700_000_000);
+    let holder = LocalRelay::run(vec![listing]).await;
+    let empty_a = LocalRelay::run(Vec::new()).await;
+    let empty_b = LocalRelay::run(Vec::new()).await;
+    let relay_client =
+        connect_client(&[holder.url.clone(), empty_a.url.clone(), empty_b.url.clone()]).await;
+
+    assert!(matches!(
+        relay_client
+            .lookup_current_listing(developer.public_key(), "game-1")
+            .await,
+        RelayLookup::Unavailable { .. }
+    ));
+}
+
+/// Two revisions with one timestamp are ambiguous for a payment: fail closed.
+#[tokio::test]
+async fn same_timestamp_revisions_are_unavailable() {
+    let developer = Keys::generate();
+    let a = signed_listing(&developer, "game-1", 1_700_000_000);
+    let b = EventBuilder::new(Kind::Custom(30402), "different terms")
+        .tags([Tag::parse(["d", "game-1"]).expect("d")])
+        .custom_created_at(Timestamp::from(1_700_000_000))
+        .sign_with_keys(&developer)
+        .expect("rival");
+    assert_ne!(a.id, b.id);
+    let relay_a = LocalRelay::run(vec![a.clone()]).await;
+    let relay_b = LocalRelay::run(vec![a, b]).await;
+    let relay_client = connect_client(&[relay_a.url.clone(), relay_b.url.clone()]).await;
+
+    assert!(matches!(
+        relay_client
+            .current_listing(developer.public_key(), "game-1")
+            .await,
+        adp_server::freshness::ListingFreshness::Conflicting { .. }
+    ));
+    assert!(matches!(
+        relay_client
+            .lookup_current_listing(developer.public_key(), "game-1")
+            .await,
+        RelayLookup::Unavailable { .. }
+    ));
 }
 
 // --- ADP-01 §Relay selection, server side (gap S8) ---------------------------
@@ -854,8 +932,10 @@ async fn client_with_publisher_relays(
         .with_publisher_relays(preferred)
 }
 
+/// A listing held only by the publisher's relay exists, but no configured
+/// relay holds it, so it is not current (the policy needs a trusted replica).
 #[tokio::test]
-async fn a_listing_only_on_the_publisher_relay_is_found_with_sufficient_configured_coverage() {
+async fn a_listing_only_on_the_publisher_relay_needs_a_configured_replica() {
     let developer = Keys::generate();
     let listing = signed_listing(&developer, "game-1", 1_700_000_000);
     let list = relay_list(&developer, &["wss://outbox.example.com"]);
@@ -869,14 +949,44 @@ async fn a_listing_only_on_the_publisher_relay_is_found_with_sufficient_configur
 
     assert_eq!(
         client
+            .lookup_listing(developer.public_key(), "game-1")
+            .await,
+        RelayLookup::Found(listing)
+    );
+    assert_eq!(
+        client
+            .current_listing(developer.public_key(), "game-1")
+            .await,
+        adp_server::freshness::ListingFreshness::Unavailable(
+            adp_server::freshness::EvidenceShortfall::NoTrustedReplica
+        )
+    );
+}
+
+/// With a configured replica, the publisher's relay is the second replica.
+#[tokio::test]
+async fn a_publisher_relay_is_a_second_replica_beside_a_configured_one() {
+    let developer = Keys::generate();
+    let listing = signed_listing(&developer, "game-1", 1_700_000_000);
+    let list = relay_list(&developer, &["wss://outbox.example.com"]);
+    let outbox = LocalRelay::run(vec![listing.clone()]).await;
+    let relay_a = LocalRelay::run(vec![listing.clone(), list.clone()]).await;
+    let relay_failed = LocalRelay::run_disconnect_before_eose(Vec::new()).await;
+    let (preferred, _) =
+        publisher_relay_support::publisher_relays(Some(tls_outbox(&outbox, "outbox").await));
+    let client =
+        client_with_publisher_relays(&[relay_a.url.clone(), relay_failed.url.clone()], preferred)
+            .await;
+
+    assert_eq!(
+        client
             .lookup_current_listing(developer.public_key(), "game-1")
             .await,
         RelayLookup::Found(listing)
     );
 }
 
-/// Policy rule 7: a publisher relay never satisfies the configured-relay
-/// freshness requirement.
+/// Policy rule 7: a publisher relay alone never satisfies the freshness policy.
 #[tokio::test]
 async fn a_publisher_relay_does_not_count_toward_freshness() {
     let developer = Keys::generate();
@@ -898,18 +1008,17 @@ async fn a_publisher_relay_does_not_count_toward_freshness() {
             .await,
         RelayLookup::Found(listing)
     );
-    // ...but it does not count toward the freshness requirement.
+    // ...but alone it does not satisfy the freshness policy.
     assert!(matches!(
         client
             .lookup_current_listing(developer.public_key(), "game-1")
             .await,
-        RelayLookup::Unavailable {
-            successful_relays: 1,
-            ..
-        }
+        RelayLookup::Unavailable { .. }
     ));
 }
 
+/// A newer revision on the publisher's relay is selected over the configured
+/// relays' older one; it is never current until a configured relay holds it.
 #[tokio::test]
 async fn a_publisher_relay_can_reveal_a_newer_listing() {
     let developer = Keys::generate();
@@ -926,16 +1035,26 @@ async fn a_publisher_relay_can_reveal_a_newer_listing() {
 
     assert_eq!(
         client
-            .lookup_current_listing(developer.public_key(), "game-1")
+            .lookup_listing(developer.public_key(), "game-1")
             .await,
         RelayLookup::Found(newer)
     );
+    assert_eq!(
+        client
+            .current_listing(developer.public_key(), "game-1")
+            .await,
+        adp_server::freshness::ListingFreshness::Unavailable(
+            adp_server::freshness::EvidenceShortfall::NoTrustedReplica
+        ),
+        "the older configured revision is never treated as current"
+    );
 }
 
-/// Policy rule 8: an unreachable publisher relay does not prevent an operation
-/// that configured relays support.
+/// Policy rule 8: when the publisher declared write relays and none answers,
+/// freshness is unavailable (a newer revision may live only there); existence
+/// is still established by configured relays. One bounded attempt only.
 #[tokio::test]
-async fn an_unreachable_publisher_relay_falls_back_to_configured_relays() {
+async fn an_unreachable_publisher_relay_makes_freshness_unavailable() {
     let developer = Keys::generate();
     let listing = signed_listing(&developer, "game-1", 1_700_000_000);
     let list = relay_list(&developer, &["wss://outbox.example.com"]);
@@ -947,7 +1066,15 @@ async fn an_unreachable_publisher_relay_falls_back_to_configured_relays() {
 
     assert_eq!(
         client
-            .lookup_current_listing(developer.public_key(), "game-1")
+            .current_listing(developer.public_key(), "game-1")
+            .await,
+        adp_server::freshness::ListingFreshness::Unavailable(
+            adp_server::freshness::EvidenceShortfall::PublisherRelaysUnanswered { declared: 1 }
+        )
+    );
+    assert_eq!(
+        client
+            .lookup_listing(developer.public_key(), "game-1")
             .await,
         RelayLookup::Found(listing)
     );
@@ -1027,13 +1154,14 @@ async fn a_publisher_relay_with_a_certificate_for_another_name_is_refused() {
     let client =
         client_with_publisher_relays(&[relay_a.url.clone(), relay_b.url.clone()], preferred).await;
 
+    // The refused publisher relay is unanswered: absence is not confirmed.
     assert_eq!(
         client
-            .lookup_current_listing(developer.public_key(), "game-1")
+            .current_listing(developer.public_key(), "game-1")
             .await,
-        RelayLookup::ConfirmedAbsent {
-            successful_relays: 2
-        }
+        adp_server::freshness::ListingFreshness::Unavailable(
+            adp_server::freshness::EvidenceShortfall::PublisherRelaysUnanswered { declared: 1 }
+        )
     );
     assert_eq!(
         dialer.dials.load(std::sync::atomic::Ordering::SeqCst),

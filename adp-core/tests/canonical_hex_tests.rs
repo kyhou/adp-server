@@ -140,7 +140,7 @@ fn a_uuid_grant_identifier_is_not_a_hex_field() {
 fn authorization(developer: &Keys, fulfillment: &str) -> Event {
     sign(
         developer,
-        30406,
+        adp_core::AUTHORIZATION_KIND,
         vec![
             tag(&["d", "AUTH-ID-1"]),
             tag(&[

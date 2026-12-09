@@ -107,7 +107,7 @@ adp-server/                              # Root: Cargo workspace root, SQLite mi
 │   │   ├── entitlement_adp.rs           # ADP-specific entitlement validation
 │   │   ├── nip98.rs                     # NIP-98 HTTP Auth decode + verify
 │   │   ├── payment.rs                    # verify_bolt11_preimage + verify_zap_receipt
-│   │   ├── provisioning.rs             # kind:30404/30406 builder + parser
+│   │   ├── provisioning.rs             # kind:30404/1035 builder + parser
 │   │   ├── receipt.rs                  # kind:1020 builder + parser + latest_status_in_chain
 │   │   └── settlement.rs               # Split terms, quotes, proofs, aggregate receipts, and recovery
 │   └── tests/
@@ -334,7 +334,7 @@ Authorization: Nostr <base64>
 - Binds authentication to the configured server origin plus the literal incoming path and query. The first valued `u` tag must match byte-for-byte, and the signed method must match the actual method case-insensitively; no slash, percent-encoding, or query normalization is accepted on this route.
 - Queries relays for Entitlement Grants and NIP-102 receipts addressed to the buyer and game coordinate.
 - Resolves credential status chains and signer authorization-root chains using per-relay EOSE completeness.
-- Accepts a grant or paid/fulfilled receipt signed by the publisher or a fulfillment key anchored to an active publisher-signed kind `30406` lifecycle.
+- Accepts a grant or paid/fulfilled receipt signed by the publisher or a fulfillment key anchored to an active publisher-signed kind `1035` lifecycle.
 
 **Path C (explicit listing policy)**:
 - Accepts `acquisition: public` or a currently active half-open `timed-access` interval.
@@ -365,7 +365,7 @@ After the access check:
 2. Server verifies the developer owns this key (SQL query with both developer_pubkey and fulfillment_pubkey).
 3. Builds a new `kind:30404` with `revoked_at` set to now, publishes it.
 4. Updates the DB row's `revoked_at` field.
-5. Local revocation prevents this operator from signing anything new. Existing credentials remain verifiable from their immutable developer-signed `kind:30406` root; listing removal and operator `30404` revocation are not retroactive.
+5. Local revocation prevents this operator from signing anything new. Existing credentials remain verifiable from their immutable developer-signed `kind:1035` root; listing removal and operator `30404` revocation are not retroactive.
 
 ### 1.4 Data Flow Diagram
 
@@ -392,7 +392,7 @@ Developer's listing (kind:30402) on relays
             Path A (fast): ?token= → resolves via `download_tokens`
             Path B (portable): NIP-98 → queries relays for grants/receipts
                 ├── resolve credential status chain
-                └── resolve signer kind:30406 authorization root
+                └── resolve signer kind:1035 authorization root
             Path C: explicit public or active timed-access listing policy
             Check: distributes_via(this server URL) — HTTP 451 if no
             Check: file_hash matches on-disk file (SHA-256)
@@ -412,7 +412,7 @@ This crate lives at `adp-core/` and has **zero** dependencies on HTTP, SQLite, o
 | `lib.rs` | — | — | Re-exports all public API at crate root |
 | `error.rs` | `AdpError` | — | 10 error variants, all with `#[error("...")]` messages |
 | `listing.rs` | `AdpListing`, `FulfillmentAuthorization` | `AdpListing::from_event`, `coordinate()`, `distributes_via()` | Parses `kind:30402` tags and exact authorization root/key references |
-| `provisioning.rs` | `AuthorizationTerms`, `ResolvedAuthorization` | `parse_authorization_event`, `resolve_authorization_at` | Validates capability-scoped `kind:30406` roots and prospective cancellation |
+| `provisioning.rs` | `AuthorizationTerms`, `ResolvedAuthorization` | `parse_authorization_event`, `resolve_authorization_at` | Validates capability-scoped `kind:1035` roots and prospective cancellation |
 | `nip98.rs` | `Nip98Verified` | `decode_authorization_header`, `verify_nip98` | Decodes `Authorization: Nostr <base64>` and verifies NIP-98 token |
 | `payment.rs` | — | `verify_bolt11_preimage`, `verify_zap_receipt` | Validates payment proofs |
 | `provisioning.rs` | `ParsedAttestation`, `ParsedAcceptance` | `build_attestation_event_builder`, `parse_attestation_event`, `build_acceptance_event_builder`, `parse_acceptance_event` | Constructs and parses provisioning events |
@@ -443,7 +443,7 @@ These are protocol-level errors that do **not** carry HTTP status codes. The map
 ### 5.3 Fulfillment Authorization
 
 Listings contain repeatable `fulfillment_authorization` tags with an immutable
-`kind:30406` root ID and fulfillment pubkey. New delegated operations require an
+`kind:1035` root ID and fulfillment pubkey. New delegated operations require an
 exact current listing entry, an active developer-signed lifecycle, the operation's
 capability, and local key custody when the server signs. Historical receipt and grant
 verification uses the credential root timestamp and does not require current listing
@@ -571,6 +571,19 @@ Straightforward SQLite access layer. Key tables:
 `Storage::connect` applies the migrations embedded at compile time by
 `sqlx::migrate!("../migrations")`. The macro resolves that path relative to the
 `adp-server` crate manifest, not the process's runtime working directory.
+
+### 6.5a Listing freshness (`freshness.rs`)
+
+Pure evidence model and policy (ADR `docs/adr/0001-relay-evidence.md`):
+`RelayObservation` (url, operator group, roles, outcome, events, latency),
+`RelayEvidence`, `group_operators` (host / registrable domain / resolved
+address / `KNOWN_SHARED_OPERATORS`), `FreshnessPolicy` (≥ 2 replica operators,
+≥ 1 configured; only tightened by `ADP_FRESHNESS_MIN_REPLICA_OPERATORS`), and
+`evaluate_listing` → `ListingFreshness::{Current, Unavailable(shortfall),
+NotFound, Superseded, Conflicting}`. `RelayClient::listing_evidence` gathers
+observations; `Relay::current_listing` returns the verdict and
+`lookup_current_listing` maps it to `RelayLookup`. Shared fixtures in
+`tests/fixtures/relay-evidence/` are byte-identical to Arcadestr's.
 
 ### 6.6 Relay Client (`relay.rs`)
 
@@ -1278,7 +1291,7 @@ These can be used in `curl` calls to `POST /purchase/confirm` with the bolt11/pr
 | **LSP** | Lightning Service Provider — the LNURL-pay endpoint that signs `kind:9735` zap receipts on the developer's behalf. |
 | **Scope** | An optional label a developer attaches to a provisioning request, letting the same operator hold multiple independent fulfillment keys for the same developer (e.g. one per game). |
 | **Provisioning attestation** | `kind:30404` event published by the operator attesting that `fulfillment_pubkey` is authorized to act on behalf of the developer for the given scope. |
-| **Fulfillment authorization** | Regular developer-signed `kind:30406` root with explicit capabilities and prospective cancellation. |
+| **Fulfillment authorization** | Regular developer-signed `kind:1035` root with explicit capabilities and prospective cancellation. |
 | **Receipt** | `kind:1020` NIP-102 receipt confirming a purchase. Signed by the developer or a delegated fulfillment key. |
 | **Download token** | Short-lived UUID issued by `/purchase/confirm`. Enables fast Path A downloads without relay queries. |
 | **Access basis** | Ordered authorization basis: local token, portable grant, portable receipt, explicit public policy, or active timed-access policy. |
@@ -1289,7 +1302,7 @@ These can be used in `curl` calls to `POST /purchase/confirm` with the bolt11/pr
 | **Split quote** | Private processor-signed experimental `kind:1033` snapshot; draft/preflighting quotes are not payable and activation requires exact invoices for every positive leg. |
 | **Recovery evidence** | Append-only experimental `kind:1034` incomplete-settlement/refund evidence; it does not grant ownership or guarantee refunds. |
 | **`kind:30403`** | Server announcement event — how clients discover ADP server. |
-| **`fulfillment_authorization` tag** | Repeatable listing entry containing an exact `kind:30406` root ID, fulfillment pubkey, and optional relay hint. |
+| **`fulfillment_authorization` tag** | Repeatable listing entry containing an exact `kind:1035` root ID, fulfillment pubkey, and optional relay hint. |
 | **`server` tag** | Listing tag naming an authorized distributor server URL. Repeatable. |
 | **`file_hash` tag** | Listing tag with the SHA-256 hex of the game archive. Used for upload and download integrity verification. |
 | **LUD16** | Lightning address in the form `name@domain`. Stored in the listing's `lud16` tag. |

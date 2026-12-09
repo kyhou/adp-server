@@ -5,7 +5,11 @@ use adp_core::{
 
 #[test]
 fn protocol_constants_are_centralized_and_provisional() {
-    assert_eq!(AUTHORIZATION_KIND, 30406);
+    assert_eq!(AUTHORIZATION_KIND, 1035);
+    assert!(
+        (1000..10000).contains(&AUTHORIZATION_KIND),
+        "authorization lifecycle events must be regular"
+    );
     assert_ne!(EXPERIMENTAL_ENTITLEMENT_GRANT_KIND, 1021);
     assert_eq!(EXPERIMENTAL_ENTITLEMENT_GRANT_KIND, 1030);
     assert_eq!(EXPERIMENTAL_ADP_CAMPAIGN_KIND, 1031);

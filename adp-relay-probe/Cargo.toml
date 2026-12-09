@@ -1,0 +1,28 @@
+[package]
+name = "adp-relay-probe"
+version = "0.1.0"
+edition = "2021"
+description = "Relay compatibility diagnostic for ADP (Arcadestr Distribution Protocol) event kinds on Nostr relays."
+
+[lib]
+name = "adp_relay_probe"
+path = "src/lib.rs"
+
+[[bin]]
+name = "adp-relay-probe"
+path = "src/main.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+nostr-sdk = { workspace = true }
+hex = { workspace = true }
+uuid = { workspace = true }
+# Raw WebSocket access: the probe must observe EVENT/EOSE/CLOSED/OK/AUTH/NOTICE
+# verbatim, so nostr-sdk's relay pool is deliberately not used.
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+url = "2"
